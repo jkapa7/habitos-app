@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Hábitos">
+  <meta name="theme-color" content="#000000">
+  <title>Hábitos</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="styles.css?v=20">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="title">
+        <h1>Hábitos</h1>
+        <span class="year" id="yearLabel"></span>
+      </div>
+      <div class="actions">
+        <span class="dot" id="statusDot" role="img" aria-label="Estado de conexión"></span>
+        <button type="button" class="icon-btn" id="settingsBtn" aria-label="Configuración">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="#8e8e93" stroke-width="1.8" stroke-linecap="round"></path><circle cx="16" cy="7" r="2.2" stroke="#8e8e93" stroke-width="1.8"></circle><circle cx="8" cy="17" r="2.2" stroke="#8e8e93" stroke-width="1.8"></circle></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="grid" id="grid"></main>
+
+    <!-- Hoja de tipos -->
+    <div class="backdrop hidden" id="sheetBackdrop">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+        <div class="sheet-head">
+          <div class="sheet-title">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path id="sheetIcon" d="" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"></path></svg>
+            <span id="sheetTitle"></span>
+          </div>
+          <button type="button" class="close-btn" id="sheetClose" aria-label="Cerrar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#8e8e93" stroke-width="2.4" stroke-linecap="round"></path></svg>
+          </button>
+        </div>
+        <div class="rows" id="sheetRows"></div>
+        <p class="hint" id="sheetHint"></p>
+      </div>
+    </div>
+
+    <!-- Configuración -->
+    <div class="backdrop hidden" id="settingsBackdrop">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet-head">
+          <span class="sheet-title" id="settingsTitle">Conexión</span>
+          <button type="button" class="close-btn" id="settingsClose" aria-label="Cerrar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#8e8e93" stroke-width="2.4" stroke-linecap="round"></path></svg>
+          </button>
+        </div>
+        <form id="settingsForm" class="settings-form">
+          <label class="field">
+            <span>URL de Apps Script</span>
+            <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" required>
+          </label>
+          <label class="field">
+            <span>PIN</span>
+            <input type="password" id="pinInput" placeholder="PIN" autocomplete="off">
+          </label>
+          <button type="submit" class="primary-btn">Guardar</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Aviso con Deshacer -->
+    <div class="toast hidden" id="toast">
+      <span id="toastText"></span>
+      <button type="button" class="undo-btn hidden" id="toastUndoBtn">Deshacer</button>
+    </div>
+  </div>
+
+  <script src="app.js?v=20"></script>
+</body>
+</html>
