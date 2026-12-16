@@ -168,6 +168,9 @@ function renderGrid() {
     tile.type = 'button';
     tile.setAttribute('aria-label',
       h.label + (goal ? ', ' + total + ' de ' + goal : '') + (hasTypes ? ', abrir tipos' : ', sumar 1'));
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      tile.title = hasTypes ? 'Clic: abrir tipos · Clic derecho: quitar 1' : 'Clic: +1 · Clic derecho o mantener: -1';
+    }
     tile.appendChild(iconSvg(h.icon, h.color, 34));
 
     const text = el('span', 'tile-text');
@@ -180,10 +183,11 @@ function renderGrid() {
     text.appendChild(el('span', 'tile-name', h.label));
     tile.appendChild(text);
 
-    // Toque = +1 | Mantener ~0.5 s = quitar 1
+    // Toque = +1 | Mantener ~0.5 s o clic derecho = quitar 1
     let pressTimer = null;
     let longPressed = false;
-    tile.addEventListener('pointerdown', () => {
+    tile.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       longPressed = false;
       pressTimer = setTimeout(() => {
         longPressed = true;
@@ -194,7 +198,12 @@ function renderGrid() {
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
       tile.addEventListener(ev, () => clearTimeout(pressTimer));
     });
-    tile.addEventListener('contextmenu', (e) => e.preventDefault());
+    tile.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      clearTimeout(pressTimer);
+      if (hasTypes) openSheet(h, 'undo');
+      else handleUndo(h, null, '');
+    });
     tile.addEventListener('click', () => {
       if (longPressed) return;
       if (hasTypes) openSheet(h, 'add');
@@ -226,10 +235,13 @@ function renderSheet() {
   const { habit, mode } = state.sheet;
   const year = String(currentYear());
 
+  const isDesktop = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   els.sheetTitle.textContent = mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label;
   els.sheetIcon.setAttribute('d', habit.icon || '');
   els.sheetIcon.setAttribute('stroke', habit.color || '#ffffff');
-  els.sheetHint.textContent = mode === 'undo' ? 'Toca un tipo para quitar 1' : 'Toca un tipo para sumar 1';
+  els.sheetHint.textContent = mode === 'undo'
+    ? (isDesktop ? 'Clic para quitar 1' : 'Toca un tipo para quitar 1')
+    : (isDesktop ? 'Clic para sumar 1 · Clic derecho para quitar 1' : 'Toca un tipo para sumar 1');
   els.sheetRows.textContent = '';
 
   let lastGroup = null;
@@ -260,6 +272,11 @@ function renderSheet() {
       closeSheet();
       if (mode === 'undo') handleUndo(habit, t, '');
       else logEntry(habit, t);
+    });
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      closeSheet();
+      handleUndo(habit, t, '');
     });
     els.sheetRows.appendChild(row);
   });
@@ -488,6 +505,46 @@ els.toastUndoBtn.addEventListener('click', () => {
 window.addEventListener('online', syncFromServer);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && state.cfg.gasUrl) syncFromServer();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+    if (e.key === 'Escape') els.settingsBackdrop.classList.add('hidden');
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (!els.settingsBackdrop.classList.contains('hidden')) els.settingsBackdrop.classList.add('hidden');
+    else if (state.sheet) closeSheet();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    if (state.lastAction) {
+      e.preventDefault();
+      els.toastUndoBtn.click();
+    }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key.toLowerCase() === 'r' && state.cfg.gasUrl) {
+    syncFromServer();
+    return;
+  }
+  const num = Number(e.key);
+  if (num >= 1 && num <= 9) {
+    if (state.sheet) {
+      const t = state.sheet.habit.types && state.sheet.habit.types[num - 1];
+      if (!t) return;
+      const { habit, mode } = state.sheet;
+      closeSheet();
+      if (mode === 'undo') handleUndo(habit, t, '');
+      else logEntry(habit, t);
+    } else if (els.settingsBackdrop.classList.contains('hidden')) {
+      const h = HABITS[num - 1];
+      if (!h) return;
+      if (Array.isArray(h.types) && h.types.length > 0) openSheet(h, 'add');
+      else logEntry(h, null);
+    }
+  }
 });
 
 if ('serviceWorker' in navigator) {

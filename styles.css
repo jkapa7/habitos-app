@@ -355,3 +355,60 @@ h1 {
   height: 44px;
   padding: 0 12px;
 }
+
+.tile:focus-visible,
+.row:focus-visible,
+.icon-btn:focus-visible,
+.close-btn:focus-visible,
+.primary-btn:focus-visible,
+.undo-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    background: var(--tile-pressed);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .row:hover {
+    background: var(--row-pressed);
+  }
+  .icon-btn:hover,
+  .close-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .primary-btn:hover {
+    filter: brightness(1.1);
+  }
+  .undo-btn:hover {
+    text-decoration: underline;
+  }
+}
+
+@media (min-width: 720px) {
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .app {
+    width: 100%;
+    max-width: 680px;
+    height: auto;
+    min-height: 540px;
+    max-height: 760px;
+    padding: 28px 24px;
+  }
+  .grid {
+    gap: 14px;
+  }
+  .tile {
+    min-height: 140px;
+    padding: 18px;
+  }
+  .backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+}
