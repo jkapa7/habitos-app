@@ -159,7 +159,7 @@ function renderGrid() {
 
   els.grid.style.gridTemplateRows = 'repeat(' + Math.ceil(HABITS.length / 3) + ', minmax(0, 1fr))';
 
-  HABITS.forEach((h, idx) => {
+  HABITS.forEach((h) => {
     const goal = yearValue(h.goals);
     const total = habitTotal(h);
     const hasTypes = Array.isArray(h.types) && h.types.length > 0;
@@ -171,10 +171,7 @@ function renderGrid() {
     if (window.matchMedia('(hover: hover)').matches) {
       tile.title = hasTypes ? 'Clic: abrir tipos · Clic derecho: quitar 1' : 'Clic: +1 · Clic derecho o mantener: -1';
     }
-    const head = el('span', 'tile-head');
-    head.appendChild(iconSvg(h.icon, h.color, 34));
-    if (idx < 9) head.appendChild(el('span', 'tile-key', String(idx + 1)));
-    tile.appendChild(head);
+    tile.appendChild(iconSvg(h.icon, h.color, 34));
 
     const text = el('span', 'tile-text');
     if (goal) {
@@ -248,7 +245,7 @@ function renderSheet() {
   els.sheetRows.textContent = '';
 
   let lastGroup = null;
-  habit.types.forEach((t, idx) => {
+  habit.types.forEach((t) => {
     if (t.grp && t.grp !== lastGroup) {
       els.sheetRows.appendChild(el('span', 'group', t.grp));
       lastGroup = t.grp;
@@ -261,13 +258,7 @@ function renderSheet() {
     const row = el('button', 'row');
     row.type = 'button';
     row.setAttribute('aria-label', t.n + ', ' + n + (cap ? ' de ' + cap : '') + (mode === 'undo' ? ', quitar 1' : ', sumar 1'));
-    const rowLeft = el('span', 'row-name');
-    if (idx < 9) {
-      rowLeft.appendChild(el('span', 'row-key', String(idx + 1)));
-      rowLeft.appendChild(document.createTextNode(' '));
-    }
-    rowLeft.appendChild(document.createTextNode(t.n));
-    row.appendChild(rowLeft);
+    row.appendChild(el('span', 'row-name', t.n));
 
     const val = el('span', 'row-val');
     const count = el('span', 'row-count' + (limit ? ' ' + limitColor(n, limit) : ''), String(n));
@@ -517,43 +508,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
-    if (e.key === 'Escape') els.settingsBackdrop.classList.add('hidden');
-    return;
-  }
-  if (e.key === 'Escape') {
-    if (!els.settingsBackdrop.classList.contains('hidden')) els.settingsBackdrop.classList.add('hidden');
-    else if (state.sheet) closeSheet();
-    return;
-  }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-    if (state.lastAction) {
-      e.preventDefault();
-      els.toastUndoBtn.click();
-    }
-    return;
-  }
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key.toLowerCase() === 'r' && state.cfg.gasUrl) {
-    syncFromServer();
-    return;
-  }
-  const num = Number(e.key);
-  if (num >= 1 && num <= 9) {
-    if (state.sheet) {
-      const t = state.sheet.habit.types && state.sheet.habit.types[num - 1];
-      if (!t) return;
-      const { habit, mode } = state.sheet;
-      closeSheet();
-      if (mode === 'undo') handleUndo(habit, t, '');
-      else logEntry(habit, t);
-    } else if (els.settingsBackdrop.classList.contains('hidden')) {
-      const h = HABITS[num - 1];
-      if (!h) return;
-      if (Array.isArray(h.types) && h.types.length > 0) openSheet(h, 'add');
-      else logEntry(h, null);
-    }
-  }
+  if (e.key !== 'Escape') return;
+  if (!els.settingsBackdrop.classList.contains('hidden')) els.settingsBackdrop.classList.add('hidden');
+  else if (state.sheet) closeSheet();
 });
 
 if ('serviceWorker' in navigator) {
