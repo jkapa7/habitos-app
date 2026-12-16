@@ -159,7 +159,7 @@ function renderGrid() {
 
   els.grid.style.gridTemplateRows = 'repeat(' + Math.ceil(HABITS.length / 3) + ', minmax(0, 1fr))';
 
-  HABITS.forEach((h) => {
+  HABITS.forEach((h, idx) => {
     const goal = yearValue(h.goals);
     const total = habitTotal(h);
     const hasTypes = Array.isArray(h.types) && h.types.length > 0;
@@ -168,10 +168,13 @@ function renderGrid() {
     tile.type = 'button';
     tile.setAttribute('aria-label',
       h.label + (goal ? ', ' + total + ' de ' + goal : '') + (hasTypes ? ', abrir tipos' : ', sumar 1'));
-    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    if (window.matchMedia('(hover: hover)').matches) {
       tile.title = hasTypes ? 'Clic: abrir tipos · Clic derecho: quitar 1' : 'Clic: +1 · Clic derecho o mantener: -1';
     }
-    tile.appendChild(iconSvg(h.icon, h.color, 34));
+    const head = el('span', 'tile-head');
+    head.appendChild(iconSvg(h.icon, h.color, 34));
+    if (idx < 9) head.appendChild(el('span', 'tile-key', String(idx + 1)));
+    tile.appendChild(head);
 
     const text = el('span', 'tile-text');
     if (goal) {
@@ -235,7 +238,7 @@ function renderSheet() {
   const { habit, mode } = state.sheet;
   const year = String(currentYear());
 
-  const isDesktop = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const isDesktop = window.matchMedia('(hover: hover)').matches;
   els.sheetTitle.textContent = mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label;
   els.sheetIcon.setAttribute('d', habit.icon || '');
   els.sheetIcon.setAttribute('stroke', habit.color || '#ffffff');
@@ -245,7 +248,7 @@ function renderSheet() {
   els.sheetRows.textContent = '';
 
   let lastGroup = null;
-  habit.types.forEach((t) => {
+  habit.types.forEach((t, idx) => {
     if (t.grp && t.grp !== lastGroup) {
       els.sheetRows.appendChild(el('span', 'group', t.grp));
       lastGroup = t.grp;
@@ -258,7 +261,13 @@ function renderSheet() {
     const row = el('button', 'row');
     row.type = 'button';
     row.setAttribute('aria-label', t.n + ', ' + n + (cap ? ' de ' + cap : '') + (mode === 'undo' ? ', quitar 1' : ', sumar 1'));
-    row.appendChild(el('span', 'row-name', t.n));
+    const rowLeft = el('span', 'row-name');
+    if (idx < 9) {
+      rowLeft.appendChild(el('span', 'row-key', String(idx + 1)));
+      rowLeft.appendChild(document.createTextNode(' '));
+    }
+    rowLeft.appendChild(document.createTextNode(t.n));
+    row.appendChild(rowLeft);
 
     const val = el('span', 'row-val');
     const count = el('span', 'row-count' + (limit ? ' ' + limitColor(n, limit) : ''), String(n));

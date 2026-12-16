@@ -121,7 +121,39 @@ h1 {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transition: transform 0.08s ease, background 0.1s ease;
+  transition: transform 0.1s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.tile-head {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.tile-key,
+.row-key,
+.desktop-hint {
+  display: none;
+}
+
+.tile-key,
+.row-key {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  flex-shrink: 0;
 }
 
 .tile:active {
@@ -366,17 +398,30 @@ h1 {
   outline-offset: 2px;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) {
+  .tile-key,
+  .row-key,
+  .desktop-hint {
+    display: inline-block;
+  }
+  .desktop-hint {
+    display: block;
+  }
   .tile:hover {
-    background: var(--tile-pressed);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    background: #2c2c2e;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    transform: translateY(-2px);
+  }
+  .tile:active {
+    transform: scale(0.97);
   }
   .row:hover {
-    background: var(--row-pressed);
+    background: #3a3a3c;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
   .icon-btn:hover,
   .close-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.12);
   }
   .primary-btn:hover {
     filter: brightness(1.1);
