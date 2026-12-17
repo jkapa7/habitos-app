@@ -58,6 +58,7 @@ const els = {
   sheetTitle: $('sheetTitle'),
   sheetRows: $('sheetRows'),
   sheetHint: $('sheetHint'),
+  sheetDocBtn: $('sheetDocBtn'),
   sheetClose: $('sheetClose'),
   settingsBackdrop: $('settingsBackdrop'),
   settingsClose: $('settingsClose'),
@@ -118,6 +119,7 @@ function pairCount(p) {
 }
 
 function typeCount(t) {
+  if (Array.isArray(t.children)) return t.children.reduce((a, c) => a + typeCount(c), 0);
   return (t.read || []).reduce((a, p) => a + pairCount(p), 0);
 }
 
@@ -219,7 +221,7 @@ function renderGrid() {
 let sheetOpenedAt = 0;
 
 function openSheet(habit, mode) {
-  state.sheet = { habit, mode };
+  state.sheet = { habit, mode, sub: null };
   renderSheet();
   sheetOpenedAt = Date.now();
   els.sheetBackdrop.classList.remove('hidden');
@@ -232,21 +234,36 @@ function closeSheet() {
 
 function renderSheet() {
   if (!state.sheet) return;
-  const { habit, mode } = state.sheet;
+  const { habit, mode, sub } = state.sheet;
   const year = String(currentYear());
 
   const isDesktop = window.matchMedia('(hover: hover)').matches;
-  els.sheetTitle.textContent = mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label;
-  els.sheetIcon.setAttribute('d', habit.icon || '');
-  els.sheetIcon.setAttribute('stroke', habit.color || '#ffffff');
+  const titleText = sub ? sub.n : (mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label);
+  els.sheetTitle.textContent = titleText;
+  els.sheetIcon.setAttribute('d', sub ? 'M15 18l-6-6 6-6' : (habit.icon || ''));
+  els.sheetIcon.setAttribute('stroke', sub ? '#ffffff' : (habit.color || '#ffffff'));
+  const titleWrap = els.sheetTitle.parentElement;
+  titleWrap.style.cursor = sub ? 'pointer' : 'default';
+  titleWrap.onclick = sub ? () => { state.sheet.sub = null; renderSheet(); } : null;
+
+  if (els.sheetDocBtn) {
+    if (habit.docUrl && !sub && mode !== 'undo') {
+      els.sheetDocBtn.href = habit.docUrl;
+      els.sheetDocBtn.classList.remove('hidden');
+    } else {
+      els.sheetDocBtn.classList.add('hidden');
+    }
+  }
+
   els.sheetHint.textContent = mode === 'undo'
     ? (isDesktop ? 'Clic para quitar 1' : 'Toca un tipo para quitar 1')
     : (isDesktop ? 'Clic para sumar 1 · Clic derecho para quitar 1' : 'Toca un tipo para sumar 1');
   els.sheetRows.textContent = '';
 
+  const items = sub ? sub.children : habit.types;
   let lastGroup = null;
-  habit.types.forEach((t) => {
-    if (t.grp && t.grp !== lastGroup) {
+  items.forEach((t) => {
+    if (!sub && t.grp && t.grp !== lastGroup) {
       els.sheetRows.appendChild(el('span', 'group', t.grp));
       lastGroup = t.grp;
     }
@@ -257,27 +274,35 @@ function renderSheet() {
 
     const row = el('button', 'row');
     row.type = 'button';
-    row.setAttribute('aria-label', t.n + ', ' + n + (cap ? ' de ' + cap : '') + (mode === 'undo' ? ', quitar 1' : ', sumar 1'));
+    row.setAttribute('aria-label', t.n + ', ' + n + (cap ? ' de ' + cap : '') + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
     row.appendChild(el('span', 'row-name', t.n));
 
     const val = el('span', 'row-val');
     const count = el('span', 'row-count' + (limit ? ' ' + limitColor(n, limit) : ''), String(n));
     val.appendChild(count);
     if (cap) val.appendChild(el('span', 'row-goal', '/ ' + cap));
+    if (t.children) val.appendChild(el('span', 'row-chev', '›'));
     row.appendChild(val);
 
     row.addEventListener('click', () => {
       // Ignora el segundo toque de un doble toque que caería sobre la hoja recién abierta
       if (Date.now() - sheetOpenedAt < 400) return;
+      if (t.children) {
+        state.sheet.sub = t;
+        renderSheet();
+        return;
+      }
       closeSheet();
       if (mode === 'undo') handleUndo(habit, t, '');
       else logEntry(habit, t);
     });
-    row.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      closeSheet();
-      handleUndo(habit, t, '');
-    });
+    if (!t.children) {
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        closeSheet();
+        handleUndo(habit, t, '');
+      });
+    }
     els.sheetRows.appendChild(row);
   });
 }

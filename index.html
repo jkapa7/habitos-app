@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=23">
+  <link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
   <div class="app">
@@ -39,9 +39,14 @@
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path id="sheetIcon" d="" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"></path></svg>
             <span id="sheetTitle"></span>
           </div>
-          <button type="button" class="close-btn" id="sheetClose" aria-label="Cerrar">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#8e8e93" stroke-width="2.4" stroke-linecap="round"></path></svg>
-          </button>
+          <div class="sheet-head-actions">
+            <a class="close-btn hidden" id="sheetDocBtn" href="#" target="_blank" rel="noopener" aria-label="Ver Plan Maratón 2027" title="Ver Plan Maratón 2027">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><path d="M14 3v5h5M9 13h6M9 17h4" stroke="#8e8e93" stroke-width="2" stroke-linecap="round"></path></svg>
+            </a>
+            <button type="button" class="close-btn" id="sheetClose" aria-label="Cerrar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#8e8e93" stroke-width="2.4" stroke-linecap="round"></path></svg>
+            </button>
+          </div>
         </div>
         <div class="rows" id="sheetRows"></div>
         <p class="hint" id="sheetHint"></p>
@@ -78,6 +83,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>

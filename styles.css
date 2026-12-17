@@ -417,3 +417,17 @@ h1 {
     padding: 24px;
   }
 }
+
+.sheet-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-chev {
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 500;
+  margin-left: 4px;
+  line-height: 1;
+}
