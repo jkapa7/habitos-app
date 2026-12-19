@@ -266,6 +266,13 @@ h1 {
   padding: 6px 4px 0;
 }
 
+.row,
+.row * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .row {
   border: 0;
   background: var(--row);

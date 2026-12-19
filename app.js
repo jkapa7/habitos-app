@@ -213,6 +213,50 @@ function applyDelta(habito, subtipo, delta, fecha) {
   }
 }
 
+function bindPress(node, onTap, onHold) {
+  let timer = null;
+  let held = false;
+  let startX = 0;
+  let startY = 0;
+  const clear = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  if (onHold) {
+    node.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      held = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      timer = setTimeout(() => {
+        held = true;
+        onHold();
+      }, 550);
+    });
+    node.addEventListener('pointermove', (e) => {
+      if (!timer) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) clear();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
+      node.addEventListener(ev, clear);
+    });
+    node.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      clear();
+      onHold();
+    });
+  }
+  node.addEventListener('click', () => {
+    if (held) {
+      held = false;
+      return;
+    }
+    onTap();
+  });
+}
+
 // ---------- Pantalla principal ----------
 
 function renderGrid() {
@@ -253,31 +297,17 @@ function renderGrid() {
     tile.appendChild(text);
 
     // Toque = +1 | Mantener ~0.5 s o clic derecho = quitar 1
-    let pressTimer = null;
-    let longPressed = false;
-    tile.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-      longPressed = false;
-      pressTimer = setTimeout(() => {
-        longPressed = true;
+    bindPress(
+      tile,
+      () => {
+        if (hasTypes) openSheet(h, 'add');
+        else logEntry(h, null);
+      },
+      () => {
         if (hasTypes) openSheet(h, 'undo');
         else handleUndo(h, null, '');
-      }, 550);
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
-      tile.addEventListener(ev, () => clearTimeout(pressTimer));
-    });
-    tile.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      clearTimeout(pressTimer);
-      if (hasTypes) openSheet(h, 'undo');
-      else handleUndo(h, null, '');
-    });
-    tile.addEventListener('click', () => {
-      if (longPressed) return;
-      if (hasTypes) openSheet(h, 'add');
-      else logEntry(h, null);
-    });
+      }
+    );
 
     els.grid.appendChild(tile);
   });
@@ -363,26 +393,28 @@ function renderSheet() {
     if (t.children) val.appendChild(el('span', 'row-chev', '›'));
     row.appendChild(val);
 
-    row.addEventListener('click', () => {
-      // Ignora el segundo toque de un doble toque que caería sobre la hoja recién abierta
-      if (Date.now() - sheetOpenedAt < 400) return;
-      if (t.children) {
-        state.sheet.sub = t;
-        renderSheet();
-        return;
-      }
-      if (locked) return;
-      closeSheet();
-      if (mode === 'undo') handleUndo(habit, t, '');
-      else logEntry(habit, t);
-    });
-    if (!t.children) {
-      row.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
+    bindPress(
+      row,
+      () => {
+        // Ignora el segundo toque de un doble toque que caería sobre la hoja recién abierta
+        if (Date.now() - sheetOpenedAt < 400) return;
+        if (t.children) {
+          state.sheet.sub = t;
+          renderSheet();
+          return;
+        }
+        if (locked) return;
         closeSheet();
-        handleUndo(habit, t, '');
-      });
-    }
+        if (mode === 'undo') handleUndo(habit, t, '');
+        else logEntry(habit, t);
+      },
+      !t.children
+        ? () => {
+            closeSheet();
+            handleUndo(habit, t, '');
+          }
+        : null
+    );
     els.sheetRows.appendChild(row);
   });
 }
