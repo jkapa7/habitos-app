@@ -309,6 +309,32 @@ h1 {
   background: rgba(48, 209, 88, 0.11);
 }
 
+.row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-wrap .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-doc-btn {
+  width: 54px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: var(--row);
+  display: grid;
+  place-items: center;
+  transition: background 0.12s ease;
+}
+
+.row-doc-btn:active {
+  background: var(--row-pressed);
+}
+
 .row-name {
   font-size: 17px;
   font-weight: 600;
@@ -418,6 +444,7 @@ h1 {
 
 .tile:focus-visible,
 .row:focus-visible,
+.row-doc-btn:focus-visible,
 .icon-btn:focus-visible,
 .close-btn:focus-visible,
 .primary-btn:focus-visible,
@@ -454,6 +481,10 @@ h1 {
   .row.goal-met.locked:hover {
     background: rgba(48, 209, 88, 0.11);
     box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.24);
+  }
+  .row-doc-btn:hover {
+    background: #3a3a3c;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
   .icon-btn:hover,
   .close-btn:hover {
