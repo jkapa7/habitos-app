@@ -271,8 +271,8 @@ h1 {
   background: var(--row);
   color: var(--text);
   border-radius: 18px;
-  min-height: 60px;
-  padding: 10px 18px;
+  height: 60px;
+  padding: 0 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -293,7 +293,7 @@ h1 {
 }
 
 .row.locked {
-  opacity: 0.56;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
@@ -302,31 +302,17 @@ h1 {
 }
 
 .row.goal-met.locked {
-  opacity: 0.85;
+  opacity: 0.52;
 }
 
 .row.goal-met.locked:active {
   background: rgba(48, 209, 88, 0.11);
 }
 
-.row-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .row-name {
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
-}
-
-.row-sub {
-  font-size: 12px;
-  line-height: 15px;
-  font-weight: 500;
-  color: var(--muted);
 }
 
 .row-val {
