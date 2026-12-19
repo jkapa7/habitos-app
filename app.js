@@ -40,7 +40,13 @@ let HABITS = loadJSON(STORAGE_LAYOUT, []);
 const state = {
   cfg: loadJSON(STORAGE_CFG, { gasUrl: '', pin: '' }),
   queue: loadJSON(STORAGE_QUEUE, []),
-  data: loadJSON(STORAGE_CACHE, { yearCounts: {}, subtypeCounts: {} }),
+  data: loadJSON(STORAGE_CACHE, {
+    today: '',
+    todayCounts: {},
+    todaySubtypeCounts: {},
+    yearCounts: {},
+    subtypeCounts: {}
+  }),
   isFlushing: false,
   toastTimer: null,
   lastAction: null,
@@ -90,7 +96,7 @@ function el(tag, className, text) {
   return node;
 }
 
-function iconSvg(path, color, size) {
+function iconSvg(path, color, size, strokeWidth) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', size);
   svg.setAttribute('height', size);
@@ -100,7 +106,7 @@ function iconSvg(path, color, size) {
   const p = document.createElementNS(SVG_NS, 'path');
   p.setAttribute('d', path || '');
   p.setAttribute('stroke', color || '#ffffff');
-  p.setAttribute('stroke-width', '1.6');
+  p.setAttribute('stroke-width', strokeWidth || '1.6');
   p.setAttribute('stroke-linecap', 'round');
   p.setAttribute('stroke-linejoin', 'round');
   p.setAttribute('fill', 'none');
@@ -108,7 +114,22 @@ function iconSvg(path, color, size) {
   return svg;
 }
 
+function checkBadge(className, size) {
+  const badge = el('span', className);
+  badge.setAttribute('aria-hidden', 'true');
+  badge.appendChild(iconSvg('M5.5 12.5l4.2 4.2L18.5 7.8', '#30d158', size, '2.5'));
+  return badge;
+}
+
 // ---------- Conteos ----------
+
+function ensureTodayCache(todayStr) {
+  if (state.data.today !== todayStr) {
+    state.data.today = todayStr;
+    state.data.todayCounts = {};
+    state.data.todaySubtypeCounts = {};
+  }
+}
 
 // Cuenta de un par (habito, subtipo). Sin subtipo se usa el total del hábito.
 function pairCount(p) {
@@ -118,9 +139,27 @@ function pairCount(p) {
   return Number(yc[p.h] || 0);
 }
 
+function todayPairCount(p) {
+  const todayStr = getBogotaParts().fecha;
+  if (state.data.today !== todayStr) return 0;
+  const tsc = state.data.todaySubtypeCounts || {};
+  const tc = state.data.todayCounts || {};
+  if (p.s) return Number((tsc[p.h] || {})[p.s] || 0);
+  return Number(tc[p.h] || 0);
+}
+
 function typeCount(t) {
   if (Array.isArray(t.children)) return t.children.reduce((a, c) => a + typeCount(c), 0);
   return (t.read || []).reduce((a, p) => a + pairCount(p), 0);
+}
+
+function typeTodayCount(t) {
+  if (Array.isArray(t.children)) return t.children.reduce((a, c) => a + typeTodayCount(c), 0);
+  return (t.read || []).reduce((a, p) => a + todayPairCount(p), 0);
+}
+
+function isLockedToday(t) {
+  return Boolean(t && t.oncePerDay) && typeTodayCount(t) >= 1;
 }
 
 function habitTotal(h) {
@@ -136,15 +175,30 @@ function limitColor(n, limit) {
   return 'green';
 }
 
-function applyDelta(habito, subtipo, delta) {
+function applyDelta(habito, subtipo, delta, fecha) {
   if (!state.data.yearCounts) state.data.yearCounts = {};
   if (!state.data.subtypeCounts) state.data.subtypeCounts = {};
-  const yc = state.data.yearCounts;
-  yc[habito] = Math.max(0, Number(yc[habito] || 0) + delta);
-  if (subtipo) {
-    if (!state.data.subtypeCounts[habito]) state.data.subtypeCounts[habito] = {};
-    const sc = state.data.subtypeCounts[habito];
-    sc[subtipo] = Math.max(0, Number(sc[subtipo] || 0) + delta);
+  const todayStr = getBogotaParts().fecha;
+  ensureTodayCache(todayStr);
+
+  if (!fecha || Number(fecha.slice(0, 4)) === currentYear()) {
+    const yc = state.data.yearCounts;
+    yc[habito] = Math.max(0, Number(yc[habito] || 0) + delta);
+    if (subtipo) {
+      if (!state.data.subtypeCounts[habito]) state.data.subtypeCounts[habito] = {};
+      const sc = state.data.subtypeCounts[habito];
+      sc[subtipo] = Math.max(0, Number(sc[subtipo] || 0) + delta);
+    }
+  }
+
+  if (!fecha || fecha === todayStr) {
+    const tc = state.data.todayCounts;
+    tc[habito] = Math.max(0, Number(tc[habito] || 0) + delta);
+    if (subtipo) {
+      if (!state.data.todaySubtypeCounts[habito]) state.data.todaySubtypeCounts[habito] = {};
+      const tsc = state.data.todaySubtypeCounts[habito];
+      tsc[subtipo] = Math.max(0, Number(tsc[subtipo] || 0) + delta);
+    }
   }
 }
 
@@ -164,16 +218,18 @@ function renderGrid() {
   HABITS.forEach((h) => {
     const goal = yearValue(h.goals);
     const total = habitTotal(h);
+    const goalMet = goal > 0 && total >= goal;
     const hasTypes = Array.isArray(h.types) && h.types.length > 0;
 
-    const tile = el('button', 'tile');
+    const tile = el('button', 'tile' + (goalMet ? ' goal-met' : ''));
     tile.type = 'button';
     tile.setAttribute('aria-label',
-      h.label + (goal ? ', ' + total + ' de ' + goal : '') + (hasTypes ? ', abrir tipos' : ', sumar 1'));
+      h.label + (goal ? ', ' + total + ' de ' + goal + (goalMet ? ', meta cumplida' : '') : '') + (hasTypes ? ', abrir tipos' : ', sumar 1'));
     if (window.matchMedia('(hover: hover)').matches) {
       tile.title = hasTypes ? 'Clic: abrir tipos · Clic derecho: quitar 1' : 'Clic: +1 · Clic derecho o mantener: -1';
     }
     tile.appendChild(iconSvg(h.icon, h.color, 34));
+    if (goalMet) tile.appendChild(checkBadge('tile-badge', 12));
 
     const text = el('span', 'tile-text');
     if (goal) {
@@ -271,16 +327,28 @@ function renderSheet() {
     const limit = Number((t.limits || {})[year] || 0);
     const goal = Number((t.goals || {})[year] || 0);
     const cap = limit || goal;
+    const goalMet = !limit && goal > 0 && n >= goal;
+    const locked = mode === 'add' && !t.children && isLockedToday(t);
 
-    const row = el('button', 'row');
+    const row = el('button', 'row' + (goalMet ? ' goal-met' : '') + (locked ? ' locked' : ''));
     row.type = 'button';
-    row.setAttribute('aria-label', t.n + ', ' + n + (cap ? ' de ' + cap : '') + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
-    row.appendChild(el('span', 'row-name', t.n));
+    if (locked) row.setAttribute('aria-disabled', 'true');
+    row.setAttribute('aria-label',
+      t.n + ', ' + n + (cap ? ' de ' + cap : '')
+      + (goalMet ? ', meta cumplida' : '')
+      + (locked ? ', ya registrado hoy' : '')
+      + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
+
+    const main = el('span', 'row-main');
+    main.appendChild(el('span', 'row-name', t.n));
+    if (locked) main.appendChild(el('span', 'row-sub', 'Registrado hoy'));
+    row.appendChild(main);
 
     const val = el('span', 'row-val');
-    const count = el('span', 'row-count' + (limit ? ' ' + limitColor(n, limit) : ''), String(n));
-    val.appendChild(count);
+    const countClass = 'row-count' + (limit ? ' ' + limitColor(n, limit) : (goalMet ? ' green' : ''));
+    val.appendChild(el('span', countClass, String(n)));
     if (cap) val.appendChild(el('span', 'row-goal', '/ ' + cap));
+    if (goalMet) val.appendChild(checkBadge('row-check', 11));
     if (t.children) val.appendChild(el('span', 'row-chev', '›'));
     row.appendChild(val);
 
@@ -290,6 +358,10 @@ function renderSheet() {
       if (t.children) {
         state.sheet.sub = t;
         renderSheet();
+        return;
+      }
+      if (locked) {
+        showToast(t.n + ' ya registrado hoy', false);
         return;
       }
       closeSheet();
@@ -322,6 +394,10 @@ function showToast(text, canUndo) {
 const lastLogAt = {};
 
 async function logEntry(habit, type) {
+  if (type && isLockedToday(type)) {
+    showToast(type.n + ' ya registrado hoy', false);
+    return;
+  }
   const w = type ? type.write : { h: habit.id, s: '' };
   // Anti doble toque: ignora el mismo botón/tipo si se repite en menos de 0.8 s
   const guardKey = w.h + '|' + (w.s || '');
@@ -342,11 +418,12 @@ async function logEntry(habit, type) {
     cantidad: 1
   };
 
-  if (parts.anio === currentYear()) applyDelta(w.h, w.s || '', 1);
+  applyDelta(w.h, w.s || '', 1, parts.fecha);
   saveJSON(STORAGE_CACHE, state.data);
 
   state.lastAction = { habit, type, entry };
   renderGrid();
+  if (state.sheet) renderSheet();
   showToast(type ? habit.label + ' · ' + type.n + ' +1' : habit.label + ' +1', true);
 
   await sendOrQueue(entry);
@@ -374,6 +451,7 @@ async function handleUndo(habit, type, specificId) {
   applyDelta(pair.h, pair.s, -1);
   saveJSON(STORAGE_CACHE, state.data);
   renderGrid();
+  if (state.sheet) renderSheet();
 
   // Si el registro todavía estaba en la cola local, basta con sacarlo de ahí
   let idx = -1;
@@ -461,6 +539,8 @@ async function syncFromServer() {
       saveJSON(STORAGE_LAYOUT, HABITS);
     }
 
+    const todayCounts = { ...(data.todayCounts || {}) };
+    const todaySubtypeCounts = JSON.parse(JSON.stringify(data.todaySubtypeCounts || {}));
     const yearCounts = { ...(data.yearCounts || {}) };
     const subtypeCounts = JSON.parse(JSON.stringify(data.subtypeCounts || {}));
 
@@ -474,18 +554,37 @@ async function syncFromServer() {
             subtypeCounts[q.habito][q.subtipo] = Number(subtypeCounts[q.habito][q.subtipo] || 0) + 1;
           }
         }
+        if (q.fecha === parts.fecha) {
+          todayCounts[q.habito] = Number(todayCounts[q.habito] || 0) + 1;
+          if (q.subtipo) {
+            if (!todaySubtypeCounts[q.habito]) todaySubtypeCounts[q.habito] = {};
+            todaySubtypeCounts[q.habito][q.subtipo] = Number(todaySubtypeCounts[q.habito][q.subtipo] || 0) + 1;
+          }
+        }
       } else if (q.action === 'undo') {
         yearCounts[q.habito] = Math.max(0, Number(yearCounts[q.habito] || 0) - 1);
+        todayCounts[q.habito] = Math.max(0, Number(todayCounts[q.habito] || 0) - 1);
         const subs = q.subtipo ? [q.subtipo] : (q.subtipos || []);
         const map = subtypeCounts[q.habito];
         if (map) {
           const s = subs.find((x) => Number(map[x] || 0) > 0);
           if (s) map[s] = Math.max(0, Number(map[s] || 0) - 1);
         }
+        const tmap = todaySubtypeCounts[q.habito];
+        if (tmap) {
+          const ts = subs.find((x) => Number(tmap[x] || 0) > 0);
+          if (ts) tmap[ts] = Math.max(0, Number(tmap[ts] || 0) - 1);
+        }
       }
     }
 
-    state.data = { yearCounts, subtypeCounts };
+    state.data = {
+      today: parts.fecha,
+      todayCounts,
+      todaySubtypeCounts,
+      yearCounts,
+      subtypeCounts
+    };
     saveJSON(STORAGE_CACHE, state.data);
     renderGrid();
     if (state.sheet) renderSheet();
