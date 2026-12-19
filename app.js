@@ -315,7 +315,10 @@ function renderSheet() {
 
   if (els.sheetDocBtn) {
     if (habit.docUrl && !sub && mode !== 'undo') {
+      const docLabel = habit.docLabel ? ('Ver ' + habit.docLabel) : ('Ver plan de ' + habit.label);
       els.sheetDocBtn.href = habit.docUrl;
+      els.sheetDocBtn.setAttribute('aria-label', docLabel);
+      els.sheetDocBtn.title = docLabel;
       els.sheetDocBtn.classList.remove('hidden');
     } else {
       els.sheetDocBtn.classList.add('hidden');
@@ -380,14 +383,7 @@ function renderSheet() {
         handleUndo(habit, t, '');
       });
     }
-    if (t.docUrl && mode !== 'undo') {
-      const wrap = el('div', 'row-wrap');
-      wrap.appendChild(row);
-      wrap.appendChild(docLink(t.docUrl, t.n));
-      els.sheetRows.appendChild(wrap);
-    } else {
-      els.sheetRows.appendChild(row);
-    }
+    els.sheetRows.appendChild(row);
   });
 }
 
