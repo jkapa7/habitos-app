@@ -121,6 +121,17 @@ function checkBadge(className, size) {
   return badge;
 }
 
+function docLink(url, label) {
+  const a = el('a', 'row-doc-btn');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.setAttribute('aria-label', 'Ver plan de ' + label);
+  a.title = 'Ver plan de ' + label;
+  a.appendChild(iconSvg('M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M9 13h6 M9 17h4', '#8e8e93', 18, '2'));
+  return a;
+}
+
 // ---------- Conteos ----------
 
 function ensureTodayCache(todayStr) {
@@ -369,7 +380,14 @@ function renderSheet() {
         handleUndo(habit, t, '');
       });
     }
-    els.sheetRows.appendChild(row);
+    if (t.docUrl && mode !== 'undo') {
+      const wrap = el('div', 'row-wrap');
+      wrap.appendChild(row);
+      wrap.appendChild(docLink(t.docUrl, t.n));
+      els.sheetRows.appendChild(wrap);
+    } else {
+      els.sheetRows.appendChild(row);
+    }
   });
 }
 
