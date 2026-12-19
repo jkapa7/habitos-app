@@ -336,13 +336,10 @@ function renderSheet() {
     row.setAttribute('aria-label',
       t.n + ', ' + n + (cap ? ' de ' + cap : '')
       + (goalMet ? ', meta cumplida' : '')
-      + (locked ? ', ya registrado hoy' : '')
+      + (locked ? ', deshabilitado hoy' : '')
       + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
 
-    const main = el('span', 'row-main');
-    main.appendChild(el('span', 'row-name', t.n));
-    if (locked) main.appendChild(el('span', 'row-sub', 'Registrado hoy'));
-    row.appendChild(main);
+    row.appendChild(el('span', 'row-name', t.n));
 
     const val = el('span', 'row-val');
     const countClass = 'row-count' + (limit ? ' ' + limitColor(n, limit) : (goalMet ? ' green' : ''));
@@ -360,10 +357,7 @@ function renderSheet() {
         renderSheet();
         return;
       }
-      if (locked) {
-        showToast(t.n + ' ya registrado hoy', false);
-        return;
-      }
+      if (locked) return;
       closeSheet();
       if (mode === 'undo') handleUndo(habit, t, '');
       else logEntry(habit, t);
@@ -394,10 +388,7 @@ function showToast(text, canUndo) {
 const lastLogAt = {};
 
 async function logEntry(habit, type) {
-  if (type && isLockedToday(type)) {
-    showToast(type.n + ' ya registrado hoy', false);
-    return;
-  }
+  if (type && isLockedToday(type)) return;
   const w = type ? type.write : { h: habit.id, s: '' };
   // Anti doble toque: ignora el mismo botón/tipo si se repite en menos de 0.8 s
   const guardKey = w.h + '|' + (w.s || '');
