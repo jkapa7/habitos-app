@@ -363,13 +363,6 @@ h1 {
   color: var(--green);
 }
 
-.hint {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-  text-align: center;
-}
-
 .settings-form {
   display: flex;
   flex-direction: column;

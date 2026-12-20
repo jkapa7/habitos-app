@@ -64,7 +64,6 @@ const els = {
   sheetIcon: $('sheetIcon'),
   sheetTitle: $('sheetTitle'),
   sheetRows: $('sheetRows'),
-  sheetHint: $('sheetHint'),
   sheetDocBtn: $('sheetDocBtn'),
   sheetClose: $('sheetClose'),
   settingsBackdrop: $('settingsBackdrop'),
@@ -423,7 +422,6 @@ function renderSheet() {
   const { habit, mode, sub } = state.sheet;
   const year = String(currentYear());
 
-  const isDesktop = window.matchMedia('(hover: hover)').matches;
   const titleText = sub ? sub.n : (mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label);
   els.sheetTitle.textContent = titleText;
   els.sheetIcon.setAttribute('d', sub ? 'M15 18l-6-6 6-6' : (habit.icon || ''));
@@ -444,9 +442,6 @@ function renderSheet() {
     }
   }
 
-  els.sheetHint.textContent = mode === 'undo'
-    ? (isDesktop ? 'Clic para quitar 1' : 'Toca un tipo para quitar 1')
-    : (isDesktop ? 'Clic para sumar 1 · Clic derecho para quitar 1' : 'Toca un tipo para sumar 1');
   els.sheetRows.textContent = '';
 
   const items = sub ? sub.children : habit.types;
