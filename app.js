@@ -45,7 +45,8 @@ const state = {
     todayCounts: {},
     todaySubtypeCounts: {},
     yearCounts: {},
-    subtypeCounts: {}
+    subtypeCounts: {},
+    yearDates: null
   }),
   isFlushing: false,
   toastTimer: null,
@@ -159,12 +160,72 @@ function todayPairCount(p) {
   return Number(tc[p.h] || 0);
 }
 
+function collectReadPairs(t) {
+  const pairs = [];
+  const seen = new Set();
+  function add(p) {
+    if (!p || !p.h) return;
+    const key = p.h + '|' + (p.s || '');
+    if (!seen.has(key)) {
+      seen.add(key);
+      pairs.push({ h: p.h, s: p.s || '' });
+    }
+  }
+  function walk(node) {
+    (node.read || []).forEach(add);
+    if (Array.isArray(node.children)) node.children.forEach(walk);
+  }
+  walk(t);
+  return pairs;
+}
+
+function distinctDaysCount(t) {
+  const yd = state.data.yearDates;
+  if (!yd) return null;
+  const pairs = collectReadPairs(t);
+  const dates = new Set();
+  pairs.forEach((p) => {
+    const byDate = yd[p.h];
+    if (!byDate) return;
+    Object.keys(byDate).forEach((fecha) => {
+      const bySub = byDate[fecha];
+      if (!bySub) return;
+      if (p.s) {
+        if (Number(bySub[p.s] || 0) > 0) dates.add(fecha);
+      } else if (Object.keys(bySub).some((s) => Number(bySub[s] || 0) > 0)) {
+        dates.add(fecha);
+      }
+    });
+  });
+  return dates.size;
+}
+
+function countByDayHabitIds() {
+  const ids = new Set();
+  function scan(items) {
+    items.forEach((t) => {
+      if (t.countByDay) collectReadPairs(t).forEach((p) => ids.add(p.h));
+      if (Array.isArray(t.children)) scan(t.children);
+    });
+  }
+  HABITS.forEach((h) => {
+    if (h.countByDay) ids.add(h.id);
+    if (Array.isArray(h.types)) scan(h.types);
+  });
+  return ids;
+}
+
 function typeCount(t) {
+  if (t.countByDay) {
+    const days = distinctDaysCount(t);
+    if (days !== null) return days;
+  }
   if (Array.isArray(t.children)) return t.children.reduce((a, c) => a + typeCount(c), 0);
   return (t.read || []).reduce((a, p) => a + pairCount(p), 0);
 }
 
 function typeTodayCount(t) {
+  if (t.countByDay) return collectReadPairs(t).some((p) => todayPairCount(p) > 0) ? 1 : 0;
   if (Array.isArray(t.children)) return t.children.reduce((a, c) => a + typeTodayCount(c), 0);
   return (t.read || []).reduce((a, p) => a + todayPairCount(p), 0);
 }
@@ -186,6 +247,37 @@ function limitColor(n, limit) {
   return 'green';
 }
 
+function applyYearDateDelta(yearDates, habito, subtipos, delta, fecha) {
+  if (!yearDates) return;
+  if (delta > 0) {
+    if (!fecha || Number(fecha.slice(0, 4)) !== currentYear()) return;
+    if (!yearDates[habito]) yearDates[habito] = {};
+    if (!yearDates[habito][fecha]) yearDates[habito][fecha] = {};
+    const s = (subtipos && subtipos[0]) || '';
+    yearDates[habito][fecha][s] = Number(yearDates[habito][fecha][s] || 0) + delta;
+    return;
+  }
+  const byDate = yearDates[habito];
+  if (!byDate) return;
+  const subs = Array.isArray(subtipos) ? subtipos : [];
+  const dates = fecha ? [fecha] : Object.keys(byDate).sort().reverse();
+  for (let i = 0; i < dates.length; i++) {
+    const d = dates[i];
+    const bySub = byDate[d];
+    if (!bySub) continue;
+    const targetSub = subs.length > 0
+      ? subs.find((s) => Number(bySub[s] || 0) > 0)
+      : Object.keys(bySub).find((s) => Number(bySub[s] || 0) > 0);
+    if (typeof targetSub === 'string') {
+      const next = Math.max(0, Number(bySub[targetSub] || 0) + delta);
+      if (next > 0) bySub[targetSub] = next;
+      else delete bySub[targetSub];
+      if (Object.keys(bySub).length === 0) delete byDate[d];
+      return;
+    }
+  }
+}
+
 function applyDelta(habito, subtipo, delta, fecha) {
   if (!state.data.yearCounts) state.data.yearCounts = {};
   if (!state.data.subtypeCounts) state.data.subtypeCounts = {};
@@ -202,7 +294,8 @@ function applyDelta(habito, subtipo, delta, fecha) {
     }
   }
 
-  if (!fecha || fecha === todayStr) {
+  const touchesToday = delta > 0 ? (!fecha || fecha === todayStr) : fecha === todayStr;
+  if (touchesToday) {
     const tc = state.data.todayCounts;
     tc[habito] = Math.max(0, Number(tc[habito] || 0) + delta);
     if (subtipo) {
@@ -210,6 +303,10 @@ function applyDelta(habito, subtipo, delta, fecha) {
       const tsc = state.data.todaySubtypeCounts[habito];
       tsc[subtipo] = Math.max(0, Number(tsc[subtipo] || 0) + delta);
     }
+  }
+
+  if (state.data.yearDates && countByDayHabitIds().has(habito)) {
+    applyYearDateDelta(state.data.yearDates, habito, subtipo ? [subtipo] : [], delta, fecha);
   }
 }
 
@@ -476,7 +573,7 @@ function undoCandidates(habit, type) {
   return out;
 }
 
-async function handleUndo(habit, type, specificId) {
+async function handleUndo(habit, type, specificId, fechaHint) {
   const candidates = undoCandidates(habit, type);
   const chosen = candidates.find((p) => pairCount(p) > 0);
   if (!chosen && !specificId) {
@@ -484,8 +581,9 @@ async function handleUndo(habit, type, specificId) {
     return;
   }
   const pair = chosen || candidates[0];
+  const undoFecha = fechaHint || (todayPairCount(pair) > 0 ? getBogotaParts().fecha : '');
 
-  applyDelta(pair.h, pair.s, -1);
+  applyDelta(pair.h, pair.s, -1, undoFecha);
   saveJSON(STORAGE_CACHE, state.data);
   renderGrid();
   if (state.sheet) renderSheet();
@@ -580,6 +678,8 @@ async function syncFromServer() {
     const todaySubtypeCounts = JSON.parse(JSON.stringify(data.todaySubtypeCounts || {}));
     const yearCounts = { ...(data.yearCounts || {}) };
     const subtypeCounts = JSON.parse(JSON.stringify(data.subtypeCounts || {}));
+    const yearDates = data.yearDates ? JSON.parse(JSON.stringify(data.yearDates)) : {};
+    const cbdHabits = countByDayHabitIds();
 
     // Lo que siga pendiente en la cola se refleja sobre la lectura del servidor
     for (const q of state.queue) {
@@ -589,6 +689,9 @@ async function syncFromServer() {
           if (q.subtipo) {
             if (!subtypeCounts[q.habito]) subtypeCounts[q.habito] = {};
             subtypeCounts[q.habito][q.subtipo] = Number(subtypeCounts[q.habito][q.subtipo] || 0) + 1;
+          }
+          if (cbdHabits.has(q.habito) && q.fecha) {
+            applyYearDateDelta(yearDates, q.habito, q.subtipo ? [q.subtipo] : [], 1, q.fecha);
           }
         }
         if (q.fecha === parts.fecha) {
@@ -600,7 +703,6 @@ async function syncFromServer() {
         }
       } else if (q.action === 'undo') {
         yearCounts[q.habito] = Math.max(0, Number(yearCounts[q.habito] || 0) - 1);
-        todayCounts[q.habito] = Math.max(0, Number(todayCounts[q.habito] || 0) - 1);
         const subs = q.subtipo ? [q.subtipo] : (q.subtipos || []);
         const map = subtypeCounts[q.habito];
         if (map) {
@@ -608,9 +710,20 @@ async function syncFromServer() {
           if (s) map[s] = Math.max(0, Number(map[s] || 0) - 1);
         }
         const tmap = todaySubtypeCounts[q.habito];
-        if (tmap) {
-          const ts = subs.find((x) => Number(tmap[x] || 0) > 0);
-          if (ts) tmap[ts] = Math.max(0, Number(tmap[ts] || 0) - 1);
+        let qToday = false;
+        if (subs.length) {
+          const ts = tmap && subs.find((x) => Number(tmap[x] || 0) > 0);
+          if (ts) {
+            qToday = true;
+            tmap[ts] = Math.max(0, Number(tmap[ts] || 0) - 1);
+            todayCounts[q.habito] = Math.max(0, Number(todayCounts[q.habito] || 0) - 1);
+          }
+        } else if (Number(todayCounts[q.habito] || 0) > 0) {
+          qToday = true;
+          todayCounts[q.habito] = Math.max(0, Number(todayCounts[q.habito] || 0) - 1);
+        }
+        if (cbdHabits.has(q.habito)) {
+          applyYearDateDelta(yearDates, q.habito, subs, -1, qToday ? parts.fecha : '');
         }
       }
     }
@@ -620,7 +733,8 @@ async function syncFromServer() {
       todayCounts,
       todaySubtypeCounts,
       yearCounts,
-      subtypeCounts
+      subtypeCounts,
+      yearDates
     };
     saveJSON(STORAGE_CACHE, state.data);
     renderGrid();
@@ -660,7 +774,7 @@ els.toastUndoBtn.addEventListener('click', () => {
   const { habit, type, entry } = state.lastAction;
   state.lastAction = null;
   els.toast.classList.add('hidden');
-  handleUndo(habit, type, entry.id);
+  handleUndo(habit, type, entry.id, entry.fecha);
 });
 
 window.addEventListener('online', syncFromServer);
