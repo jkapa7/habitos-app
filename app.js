@@ -115,13 +115,6 @@ function iconSvg(path, color, size, strokeWidth) {
   return svg;
 }
 
-function checkBadge(className, size) {
-  const badge = el('span', className);
-  badge.setAttribute('aria-hidden', 'true');
-  badge.appendChild(iconSvg('M5.5 12.5l4.2 4.2L18.5 7.8', '#30d158', size, '2.5'));
-  return badge;
-}
-
 function docLink(url, label) {
   const a = el('a', 'row-doc-btn');
   a.href = url;
@@ -381,7 +374,6 @@ function renderGrid() {
       tile.title = hasTypes ? 'Clic: abrir tipos · Clic derecho: quitar 1' : 'Clic: +1 · Clic derecho o mantener: -1';
     }
     tile.appendChild(iconSvg(h.icon, h.color, 34));
-    if (goalMet) tile.appendChild(checkBadge('tile-badge', 12));
 
     const text = el('span', 'tile-text');
     if (goal) {
@@ -496,7 +488,6 @@ function renderSheet() {
     const countClass = 'row-count' + (limit ? ' ' + limitColor(n, limit) : (goalMet ? ' green' : ''));
     val.appendChild(el('span', countClass, String(n)));
     if (cap) val.appendChild(el('span', 'row-goal', '/ ' + cap));
-    if (goalMet) val.appendChild(checkBadge('row-check', 11));
     row.appendChild(val);
 
     bindPress(
