@@ -480,14 +480,23 @@ function renderSheet() {
       + (locked ? ', deshabilitado hoy' : '')
       + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
 
-    row.appendChild(el('span', 'row-name', t.n));
+    if (t.children) {
+      const label = el('span', 'row-label');
+      label.appendChild(el('span', 'row-name', t.n));
+      const chev = el('span', 'row-chev');
+      chev.setAttribute('aria-hidden', 'true');
+      chev.appendChild(iconSvg('M9 6l6 6-6 6', '#8e8e93', 14, '2.2'));
+      label.appendChild(chev);
+      row.appendChild(label);
+    } else {
+      row.appendChild(el('span', 'row-name', t.n));
+    }
 
     const val = el('span', 'row-val');
     const countClass = 'row-count' + (limit ? ' ' + limitColor(n, limit) : (goalMet ? ' green' : ''));
     val.appendChild(el('span', countClass, String(n)));
     if (cap) val.appendChild(el('span', 'row-goal', '/ ' + cap));
     if (goalMet) val.appendChild(checkBadge('row-check', 11));
-    if (t.children) val.appendChild(el('span', 'row-chev', '›'));
     row.appendChild(val);
 
     bindPress(
