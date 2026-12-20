@@ -8,7 +8,6 @@
   --muted: #8e8e93;
   --accent: #0a84ff;
   --green: #30d158;
-  --yellow: #ffd60a;
   --red: #ff453a;
 }
 
@@ -305,6 +304,23 @@ h1 {
   background: rgba(48, 209, 88, 0.11);
 }
 
+.row.limit-over {
+  background: rgba(255, 69, 58, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 69, 58, 0.28);
+}
+
+.row.limit-over:active {
+  background: rgba(255, 69, 58, 0.18);
+}
+
+.row.limit-over.locked {
+  opacity: 0.56;
+}
+
+.row.limit-over.locked:active {
+  background: rgba(255, 69, 58, 0.12);
+}
+
 .row-wrap {
   display: flex;
   align-items: center;
@@ -349,9 +365,6 @@ h1 {
   font-size: 20px;
   font-weight: 700;
 }
-.row-count.green { color: var(--green); }
-.row-count.yellow { color: var(--yellow); }
-.row-count.red { color: var(--red); }
 
 .row-goal {
   font-size: 20px;
@@ -359,8 +372,14 @@ h1 {
   color: var(--muted);
 }
 
+.row.goal-met .row-count,
 .row.goal-met .row-goal {
   color: var(--green);
+}
+
+.row.limit-over .row-count,
+.row.limit-over .row-goal {
+  color: var(--red);
 }
 
 .settings-form {
@@ -465,6 +484,14 @@ h1 {
   .row.goal-met.locked:hover {
     background: rgba(48, 209, 88, 0.11);
     box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.24);
+  }
+  .row.limit-over:hover {
+    background: rgba(255, 69, 58, 0.18);
+    box-shadow: inset 0 0 0 1px rgba(255, 69, 58, 0.4);
+  }
+  .row.limit-over.locked:hover {
+    background: rgba(255, 69, 58, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(255, 69, 58, 0.28);
   }
   .row-doc-btn:hover {
     background: #3a3a3c;

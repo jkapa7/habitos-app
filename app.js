@@ -233,12 +233,6 @@ function habitTotal(h) {
   return pairCount({ h: h.id, s: '' });
 }
 
-function limitColor(n, limit) {
-  if (n >= limit * 0.85) return 'red';
-  if (n > limit * 0.5) return 'yellow';
-  return 'green';
-}
-
 function applyYearDateDelta(yearDates, habito, subtipos, delta, fecha) {
   if (!yearDates) return;
   if (delta > 0) {
@@ -456,14 +450,16 @@ function renderSheet() {
     const goal = Number((t.goals || {})[year] || 0);
     const cap = limit || goal;
     const goalMet = !limit && goal > 0 && n >= goal;
+    const limitOver = limit > 0 && n > limit;
     const locked = mode === 'add' && !t.children && isLockedToday(t);
 
-    const row = el('button', 'row' + (goalMet ? ' goal-met' : '') + (locked ? ' locked' : ''));
+    const row = el('button', 'row' + (goalMet ? ' goal-met' : (limitOver ? ' limit-over' : '')) + (locked ? ' locked' : ''));
     row.type = 'button';
     if (locked) row.setAttribute('aria-disabled', 'true');
     row.setAttribute('aria-label',
       t.n + ', ' + n + (cap ? ' de ' + cap : '')
       + (goalMet ? ', meta cumplida' : '')
+      + (limitOver ? ', límite superado' : '')
       + (locked ? ', deshabilitado hoy' : '')
       + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
 
@@ -480,8 +476,7 @@ function renderSheet() {
     }
 
     const val = el('span', 'row-val');
-    const countClass = 'row-count' + (limit ? ' ' + limitColor(n, limit) : (goalMet ? ' green' : ''));
-    val.appendChild(el('span', countClass, String(n)));
+    val.appendChild(el('span', 'row-count', String(n)));
     if (cap) val.appendChild(el('span', 'row-goal', '/ ' + cap));
     row.appendChild(val);
 
