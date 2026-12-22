@@ -207,7 +207,19 @@ function countByDayHabitIds() {
   return ids;
 }
 
+// Registros sin subtipo: sesiones completas de antes de separar las actividades.
+function wholeSessions(t) {
+  return (t.read || []).reduce((a, p) => a + pairCount(p), 0)
+    - t.children.reduce((a, c) => a + (c.read ? typeCount(c) : 0), 0);
+}
+
 function typeCount(t) {
+  if (t.halves) {
+    const parts = t.children.reduce((a, c) => a + typeCount(c), 0);
+    return wholeSessions(t) + Math.floor(parts / 2);
+  }
+  // Una sesión de videos cuenta cuando todos los suyos están marcados.
+  if (t.videos) return t.videos.filter((s) => sessionSeen(t, s)).length;
   if (t.countByDay) {
     const days = distinctDaysCount(t);
     if (days !== null) return days;
@@ -411,6 +423,99 @@ function closeSheet() {
   els.sheetBackdrop.classList.add('hidden');
 }
 
+// En iPhone y iPad abre la app de YouTube; en el computador, la página.
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function openLink(url) {
+  const a = el('a');
+  a.href = url;
+  if (/^https?:/.test(url)) {
+    a.target = '_blank';
+    a.rel = 'noopener';
+  }
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+// Marca o desmarca y avisa si con eso se completó una sesión.
+function toggleMark(habit, t, done, parent, detail) {
+  if (done) {
+    handleUndo(habit, t, '');
+    state.lastAction = { redo: () => toggleMark(habit, t, false, parent, detail) };
+    showToast(t.n + ' · desmarcado', true);
+    return;
+  }
+  const before = typeCount(parent);
+  const own = typeCount(t);
+  logEntry(habit, t);
+  if (typeCount(t) === own) return;
+  showToast(typeCount(parent) > before ? parent.n + ' +1' : (detail ? detail() : t.n + ' listo'), true);
+}
+
+// Toque = abrir | Mantener ~0.5 s o clic derecho = marcar o desmarcar como hecho
+function linkRow(habit, t, done, parent, detail) {
+  const row = el('button', 'row' + (done ? ' goal-met done' : ''));
+  row.type = 'button';
+  row.setAttribute('aria-label', t.n + (done ? ', hecho' : '') + '. Abrir; mantener para ' + (done ? 'desmarcar' : 'marcar como hecho'));
+  row.appendChild(el('span', 'row-name', t.n));
+  row.appendChild(t.min ? el('span', 'row-min', t.min + ' min') : el('span', 'row-count', String(typeCount(t))));
+  bindPress(row, () => openLink(t.url), t.fixed ? null : () => toggleMark(habit, t, done, parent, detail));
+  return row;
+}
+
+// Sesiones de la lista hechas antes de marcar video por video o en años anteriores.
+function videosBefore(list, parent) {
+  return wholeSessions(parent) + yearValue(list.start);
+}
+
+function videoSeen(list, id) {
+  return pairCount({ h: list.mark, s: id }) > 0;
+}
+
+function sessionSeen(list, s) {
+  return s.v.every(([, id]) => videoSeen(list, id));
+}
+
+function renderVideos(habit, list, parent) {
+  const before = videosBefore(list, parent);
+  list.videos.forEach((s, i) => {
+    const fixed = i < before;
+    const complete = fixed || sessionSeen(list, s);
+    const box = el('section', 'session' + (complete ? ' complete' : ''));
+    const head = el('div', 'session-head');
+    head.appendChild(el('span', 'session-num', 'Sesión ' + (i + 1)));
+    head.appendChild(el('span', 'session-name', s.t));
+    box.appendChild(head);
+    s.v.forEach(([name, id, min]) => {
+      const pair = { h: list.mark, s: id };
+      const url = (IS_IOS ? 'youtube://' : 'https://') + 'www.youtube.com/watch?v=' + encodeURIComponent(id);
+      box.appendChild(linkRow(
+        habit,
+        { n: name, url, min, fixed, read: [pair], write: pair },
+        fixed || videoSeen(list, id),
+        parent,
+        () => (sessionSeen(list, s) ? 'Videos +1' : name + ' listo')
+      ));
+    });
+    els.sheetRows.appendChild(box);
+  });
+}
+
+// Al abrir la lista, deja a la vista la primera sesión sin completar.
+function openVideos(list) {
+  state.sheet.parent = state.sheet.sub;
+  state.sheet.sub = list;
+  renderSheet();
+  const sheet = els.sheetRows.parentElement;
+  sheet.scrollTop = 0;
+  const next = els.sheetRows.querySelector('.session:not(.complete)');
+  if (next && next.previousElementSibling) {
+    sheet.scrollTop = next.offsetTop - els.sheetRows.offsetTop;
+  }
+}
+
 function renderSheet() {
   if (!state.sheet) return;
   const { habit, mode, sub } = state.sheet;
@@ -422,7 +527,7 @@ function renderSheet() {
   els.sheetIcon.setAttribute('stroke', sub ? '#ffffff' : (habit.color || '#ffffff'));
   const titleWrap = els.sheetTitle.parentElement;
   titleWrap.style.cursor = sub ? 'pointer' : 'default';
-  titleWrap.onclick = sub ? () => { state.sheet.sub = null; renderSheet(); } : null;
+  titleWrap.onclick = sub ? () => { state.sheet.sub = state.sheet.parent || null; state.sheet.parent = null; renderSheet(); } : null;
 
   if (els.sheetDocBtn) {
     if (habit.docUrl && !sub && mode !== 'undo') {
@@ -437,6 +542,10 @@ function renderSheet() {
   }
 
   els.sheetRows.textContent = '';
+  if (sub && sub.videos) {
+    renderVideos(habit, sub, state.sheet.parent);
+    return;
+  }
 
   const items = sub ? sub.children : habit.types;
   let lastGroup = null;
@@ -444,6 +553,10 @@ function renderSheet() {
     if (!sub && t.grp && t.grp !== lastGroup) {
       els.sheetRows.appendChild(el('span', 'group', t.grp));
       lastGroup = t.grp;
+    }
+    if (t.url) {
+      els.sheetRows.appendChild(linkRow(habit, t, typeTodayCount(t) > 0, sub));
+      return;
     }
     const n = typeCount(t);
     const limit = Number((t.limits || {})[year] || 0);
@@ -461,9 +574,9 @@ function renderSheet() {
       + (goalMet ? ', meta cumplida' : '')
       + (limitOver ? ', límite superado' : '')
       + (locked ? ', deshabilitado hoy' : '')
-      + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
+      + (mode === 'undo' && !t.children && !t.videos ? ', quitar 1' : ''));
 
-    if (t.children) {
+    if (t.children || t.videos) {
       const label = el('span', 'row-label');
       label.appendChild(el('span', 'row-name', t.n));
       const chev = el('span', 'row-chev');
@@ -485,6 +598,10 @@ function renderSheet() {
       () => {
         // Ignora el segundo toque de un doble toque que caería sobre la hoja recién abierta
         if (Date.now() - sheetOpenedAt < 400) return;
+        if (t.videos) {
+          openVideos(t);
+          return;
+        }
         if (t.children) {
           state.sheet.sub = t;
           renderSheet();
@@ -495,7 +612,7 @@ function renderSheet() {
         if (mode === 'undo') handleUndo(habit, t, '');
         else logEntry(habit, t);
       },
-      !t.children
+      !t.children && !t.videos
         ? () => {
             closeSheet();
             handleUndo(habit, t, '');
@@ -761,9 +878,13 @@ els.settingsForm.addEventListener('submit', async (e) => {
 
 els.toastUndoBtn.addEventListener('click', () => {
   if (!state.lastAction) return;
-  const { habit, type, entry } = state.lastAction;
+  const { habit, type, entry, redo } = state.lastAction;
   state.lastAction = null;
   els.toast.classList.add('hidden');
+  if (redo) {
+    redo();
+    return;
+  }
   handleUndo(habit, type, entry.id, entry.fecha);
 });
 
