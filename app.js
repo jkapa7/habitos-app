@@ -477,7 +477,7 @@ function renderSheet() {
 
     const val = el('span', 'row-val');
     val.appendChild(el('span', 'row-count', String(n)));
-    if (cap) val.appendChild(el('span', 'row-goal', '/ ' + cap));
+    if (cap) val.appendChild(el('span', 'row-goal', '/' + cap));
     row.appendChild(val);
 
     bindPress(
