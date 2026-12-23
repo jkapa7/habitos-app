@@ -447,14 +447,17 @@ function toggleMark(habit, t, done, parent, detail) {
   showToast(typeCount(parent) > before ? parent.n + ' +1' : (detail ? detail() : t.n + ' listo'), true);
 }
 
-// Toque = abrir | Mantener ~0.5 s o clic derecho = marcar o desmarcar como hecho
+// Toque = abrir y marcar como hecho | Mantener ~0.5 s o clic derecho = quitar la marca (o ponerla sin abrir)
 function linkRow(habit, t, done, parent, detail) {
   const row = el('button', 'row' + (done ? ' goal-met done' : ''));
   row.type = 'button';
-  row.setAttribute('aria-label', t.n + (done ? ', hecho' : '') + '. Abrir; mantener para ' + (done ? 'desmarcar' : 'marcar como hecho'));
+  row.setAttribute('aria-label', t.n + (done ? ', hecho' : '') + '. Abrir' + (done ? '; mantener para quitar la marca' : ' y marcar como hecho'));
   row.appendChild(el('span', 'row-name', t.n));
   row.appendChild(t.min ? el('span', 'row-min', t.min + ' min') : el('span', 'row-count', String(typeCount(t))));
-  bindPress(row, () => openLink(t.url), () => toggleMark(habit, t, done, parent, detail));
+  bindPress(row, () => {
+    openLink(t.url);
+    if (!done) toggleMark(habit, t, false, parent, detail);
+  }, () => toggleMark(habit, t, done, parent, detail));
   return row;
 }
 
@@ -472,26 +475,58 @@ function sessionSeen(list, s) {
   return s.v.every(([, id]) => videoSeen(list, id));
 }
 
+// Título de la sesión y sus filas. `first` son enlaces que van antes de los videos.
+function sessionBox(habit, list, parent, s, i, first) {
+  const box = el('section', 'session');
+  const head = el('div', 'session-head');
+  head.appendChild(el('span', 'session-num', 'Sesión ' + (i + 1)));
+  head.appendChild(el('span', 'session-name', s.t));
+  box.appendChild(head);
+  (first || []).forEach((t) => {
+    box.appendChild(linkRow(habit, { min: 10, ...t }, typeTodayCount(t) > 0, parent));
+  });
+  s.v.forEach(([name, id, min]) => {
+    const pair = { h: list.mark, s: id };
+    const url = (IS_IOS ? 'youtube://' : 'https://') + 'www.youtube.com/watch?v=' + encodeURIComponent(id);
+    box.appendChild(linkRow(
+      habit,
+      { n: name, url, min, read: [pair], write: pair },
+      videoSeen(list, id),
+      parent,
+      () => (sessionSeen(list, s) ? 'Videos listos' : name + ' listo')
+    ));
+  });
+  return box;
+}
+
 function renderVideos(habit, list, parent) {
   yearSessions(list).forEach((s, i) => {
-    const box = el('section', 'session');
-    const head = el('div', 'session-head');
-    head.appendChild(el('span', 'session-num', 'Sesión ' + (i + 1)));
-    head.appendChild(el('span', 'session-name', s.t));
-    box.appendChild(head);
-    s.v.forEach(([name, id, min]) => {
-      const pair = { h: list.mark, s: id };
-      const url = (IS_IOS ? 'youtube://' : 'https://') + 'www.youtube.com/watch?v=' + encodeURIComponent(id);
-      box.appendChild(linkRow(
-        habit,
-        { n: name, url, min, read: [pair], write: pair },
-        videoSeen(list, id),
-        parent,
-        () => (sessionSeen(list, s) ? 'Videos +1' : name + ' listo')
-      ));
-    });
-    els.sheetRows.appendChild(box);
+    els.sheetRows.appendChild(sessionBox(habit, list, parent, s, i));
   });
+}
+
+// La sesión de hoy: la que está empezada; si no, la terminada hoy; si no, la primera pendiente.
+function todaySession(list) {
+  const all = yearSessions(list);
+  const next = all.findIndex((s) => !sessionSeen(list, s));
+  if (next !== -1 && all[next].v.some(([, id]) => videoSeen(list, id))) return next;
+  for (let i = all.length - 1; i >= 0; i--) {
+    if (sessionSeen(list, all[i]) && all[i].v.some(([, id]) => todayPairCount({ h: list.mark, s: id }) > 0)) return i;
+  }
+  return next !== -1 ? next : all.length - 1;
+}
+
+// Una sola pantalla con lo de hoy; la lista completa queda aparte.
+function renderToday(habit, t) {
+  const list = t.children.find((c) => c.videos);
+  const i = todaySession(list);
+  if (i >= 0) {
+    els.sheetRows.appendChild(sessionBox(habit, list, t, yearSessions(list)[i], i, t.children.filter((c) => c.url)));
+  }
+  const all = el('button', 'text-link', 'Ver todas');
+  all.type = 'button';
+  all.addEventListener('click', () => openVideos(list));
+  els.sheetRows.appendChild(all);
 }
 
 // La lista siempre abre desde el principio, sin saltar a la sesión pendiente.
@@ -532,6 +567,10 @@ function renderSheet() {
     renderVideos(habit, sub, state.sheet.parent);
     return;
   }
+  if (sub && sub.halves) {
+    renderToday(habit, sub);
+    return;
+  }
 
   const items = sub ? sub.children : habit.types;
   let lastGroup = null;
@@ -539,10 +578,6 @@ function renderSheet() {
     if (!sub && t.grp && t.grp !== lastGroup) {
       els.sheetRows.appendChild(el('span', 'group', t.grp));
       lastGroup = t.grp;
-    }
-    if (t.url) {
-      els.sheetRows.appendChild(linkRow(habit, t, typeTodayCount(t) > 0, sub));
-      return;
     }
     const n = typeCount(t);
     const limit = Number((t.limits || {})[year] || 0);
@@ -560,9 +595,9 @@ function renderSheet() {
       + (goalMet ? ', meta cumplida' : '')
       + (limitOver ? ', límite superado' : '')
       + (locked ? ', deshabilitado hoy' : '')
-      + (mode === 'undo' && !t.children && !t.videos ? ', quitar 1' : ''));
+      + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
 
-    if (t.children || t.videos) {
+    if (t.children) {
       const label = el('span', 'row-label');
       label.appendChild(el('span', 'row-name', t.n));
       const chev = el('span', 'row-chev');
@@ -584,10 +619,6 @@ function renderSheet() {
       () => {
         // Ignora el segundo toque de un doble toque que caería sobre la hoja recién abierta
         if (Date.now() - sheetOpenedAt < 400) return;
-        if (t.videos) {
-          openVideos(t);
-          return;
-        }
         if (t.children) {
           state.sheet.sub = t;
           renderSheet();
@@ -598,7 +629,7 @@ function renderSheet() {
         if (mode === 'undo') handleUndo(habit, t, '');
         else logEntry(habit, t);
       },
-      !t.children && !t.videos
+      !t.children
         ? () => {
             closeSheet();
             handleUndo(habit, t, '');
