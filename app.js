@@ -207,17 +207,9 @@ function countByDayHabitIds() {
   return ids;
 }
 
-// Registros sin subtipo: sesiones completas de antes de separar las actividades.
-function wholeSessions(t) {
-  return (t.read || []).reduce((a, p) => a + pairCount(p), 0)
-    - t.children.reduce((a, c) => a + (c.read ? typeCount(c) : 0), 0);
-}
-
 function typeCount(t) {
-  if (t.halves) {
-    const parts = t.children.reduce((a, c) => a + typeCount(c), 0);
-    return wholeSessions(t) + Math.floor(parts / 2);
-  }
+  // Cada dos actividades marcadas son una sesión. Los registros sin subtipo, de antes, no cuentan.
+  if (t.halves) return Math.floor(t.children.reduce((a, c) => a + typeCount(c), 0) / 2);
   // Una sesión de videos cuenta cuando todos los suyos están marcados.
   if (t.videos) return yearSessions(t).filter((s) => sessionSeen(t, s)).length;
   if (t.countByDay) {
@@ -462,13 +454,8 @@ function linkRow(habit, t, done, parent, detail) {
   row.setAttribute('aria-label', t.n + (done ? ', hecho' : '') + '. Abrir; mantener para ' + (done ? 'desmarcar' : 'marcar como hecho'));
   row.appendChild(el('span', 'row-name', t.n));
   row.appendChild(t.min ? el('span', 'row-min', t.min + ' min') : el('span', 'row-count', String(typeCount(t))));
-  bindPress(row, () => openLink(t.url), t.fixed ? null : () => toggleMark(habit, t, done, parent, detail));
+  bindPress(row, () => openLink(t.url), () => toggleMark(habit, t, done, parent, detail));
   return row;
-}
-
-// Sesiones de la lista hechas antes de marcar video por video.
-function videosBefore(parent) {
-  return wholeSessions(parent);
 }
 
 // Solo las sesiones del año en curso: `start` dice cuántas de la lista son de años anteriores.
@@ -486,11 +473,8 @@ function sessionSeen(list, s) {
 }
 
 function renderVideos(habit, list, parent) {
-  const before = videosBefore(parent);
   yearSessions(list).forEach((s, i) => {
-    const fixed = i < before;
-    const complete = fixed || sessionSeen(list, s);
-    const box = el('section', 'session' + (complete ? ' complete' : ''));
+    const box = el('section', 'session');
     const head = el('div', 'session-head');
     head.appendChild(el('span', 'session-num', 'Sesión ' + (i + 1)));
     head.appendChild(el('span', 'session-name', s.t));
@@ -500,8 +484,8 @@ function renderVideos(habit, list, parent) {
       const url = (IS_IOS ? 'youtube://' : 'https://') + 'www.youtube.com/watch?v=' + encodeURIComponent(id);
       box.appendChild(linkRow(
         habit,
-        { n: name, url, min, fixed, read: [pair], write: pair },
-        fixed || videoSeen(list, id),
+        { n: name, url, min, read: [pair], write: pair },
+        videoSeen(list, id),
         parent,
         () => (sessionSeen(list, s) ? 'Videos +1' : name + ' listo')
       ));
