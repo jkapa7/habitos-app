@@ -219,7 +219,7 @@ function typeCount(t) {
     return wholeSessions(t) + Math.floor(parts / 2);
   }
   // Una sesión de videos cuenta cuando todos los suyos están marcados.
-  if (t.videos) return t.videos.filter((s) => sessionSeen(t, s)).length;
+  if (t.videos) return yearSessions(t).filter((s) => sessionSeen(t, s)).length;
   if (t.countByDay) {
     const days = distinctDaysCount(t);
     if (days !== null) return days;
@@ -416,6 +416,7 @@ function openSheet(habit, mode) {
   renderSheet();
   sheetOpenedAt = Date.now();
   els.sheetBackdrop.classList.remove('hidden');
+  els.sheetRows.parentElement.scrollTop = 0;
 }
 
 function closeSheet() {
@@ -465,9 +466,15 @@ function linkRow(habit, t, done, parent, detail) {
   return row;
 }
 
-// Sesiones de la lista hechas antes de marcar video por video o en años anteriores.
-function videosBefore(list, parent) {
-  return wholeSessions(parent) + yearValue(list.start);
+// Sesiones de la lista hechas antes de marcar video por video.
+function videosBefore(parent) {
+  return wholeSessions(parent);
+}
+
+// Solo las sesiones del año en curso: `start` dice cuántas de la lista son de años anteriores.
+function yearSessions(list) {
+  const next = Number((list.start || {})[String(currentYear() + 1)] || 0);
+  return list.videos.slice(yearValue(list.start), next || undefined);
 }
 
 function videoSeen(list, id) {
@@ -479,8 +486,8 @@ function sessionSeen(list, s) {
 }
 
 function renderVideos(habit, list, parent) {
-  const before = videosBefore(list, parent);
-  list.videos.forEach((s, i) => {
+  const before = videosBefore(parent);
+  yearSessions(list).forEach((s, i) => {
     const fixed = i < before;
     const complete = fixed || sessionSeen(list, s);
     const box = el('section', 'session' + (complete ? ' complete' : ''));
@@ -503,17 +510,12 @@ function renderVideos(habit, list, parent) {
   });
 }
 
-// Al abrir la lista, deja a la vista la primera sesión sin completar.
+// La lista siempre abre desde el principio, sin saltar a la sesión pendiente.
 function openVideos(list) {
   state.sheet.parent = state.sheet.sub;
   state.sheet.sub = list;
   renderSheet();
-  const sheet = els.sheetRows.parentElement;
-  sheet.scrollTop = 0;
-  const next = els.sheetRows.querySelector('.session:not(.complete)');
-  if (next && next.previousElementSibling) {
-    sheet.scrollTop = next.offsetTop - els.sheetRows.offsetTop;
-  }
+  els.sheetRows.parentElement.scrollTop = 0;
 }
 
 function renderSheet() {
