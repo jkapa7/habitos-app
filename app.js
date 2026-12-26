@@ -57,7 +57,6 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const els = {
   grid: $('grid'),
-  yearLabel: $('yearLabel'),
   statusBtn: $('statusBtn'),
   statusText: $('statusText'),
   statusDot: $('statusDot'),
@@ -65,6 +64,7 @@ const els = {
   sheetBackdrop: $('sheetBackdrop'),
   sheetIcon: $('sheetIcon'),
   sheetTitle: $('sheetTitle'),
+  sheetTotal: $('sheetTotal'),
   sheetRows: $('sheetRows'),
   sheetDocBtn: $('sheetDocBtn'),
   sheetClose: $('sheetClose'),
@@ -106,7 +106,8 @@ function pendingText() {
 function setStatus(error) {
   const pending = error ? pendingText() : '';
   const temporary = error === 'red' || error === 'servidor';
-  els.statusDot.className = 'dot ' + (error ? 'err' : 'ok');
+  els.statusBtn.classList.toggle('hidden', !error); // si todo está guardado, no se muestra nada
+  els.statusDot.className = 'dot err';
   els.statusText.textContent = error ? (temporary && pending ? pending : (SHORT_ERRORS[error] || ERRORS[error])) : '';
   const full = error ? ERRORS[error] + (pending ? ' · ' + pending : '') : 'Todo guardado';
   els.statusBtn.setAttribute('aria-label', full + '. Abrir conexión');
@@ -270,6 +271,11 @@ function typeCount(t) {
 }
 
 function typeTodayCount(t) {
+  if (t.halves) return Math.floor(t.children.reduce((a, c) => a + typeTodayCount(c), 0) / 2);
+  if (t.videos) {
+    return yearSessions(t).filter((s) => sessionSeen(t, s) &&
+      s.v.some(([, id]) => todayPairCount({ h: t.mark, s: id }) > 0)).length;
+  }
   if (t.countByDay) return collectReadPairs(t).some((p) => todayPairCount(p) > 0) ? 1 : 0;
   if (Array.isArray(t.children)) return t.children.reduce((a, c) => a + typeTodayCount(c), 0);
   return (t.read || []).reduce((a, p) => a + todayPairCount(p), 0);
@@ -277,6 +283,44 @@ function typeTodayCount(t) {
 
 function isLockedToday(t) {
   return Boolean(t && t.oncePerDay) && typeTodayCount(t) >= 1;
+}
+
+function share(n, goal) {
+  return Math.max(0, Math.min(100, n / goal * 100)) + '%';
+}
+
+function fmt(n) {
+  return String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+}
+
+// Un solo lenguaje en toda la app: dorado con medalla | rojo y «Fallado» (tope superado)
+function isLost(t) {
+  if (t.children) return t.children.some(isLost) || overLimit(t);
+  return overLimit(t);
+}
+function overLimit(t) {
+  const limit = yearValue(t.limits);
+  return limit > 0 && typeCount(t) > limit;
+}
+// Dorado del día, sin medalla: se cumplió la cuota diaria del botón (`daily`) o la actividad de una vez al día
+function habitToday(h) {
+  if (!Array.isArray(h.types)) return todayPairCount({ h: h.id });
+  return h.types.reduce((a, t) => a + (t.total === false ? 0 : typeTodayCount(t)), 0);
+}
+function habitDoneToday(h) {
+  const quota = yearValue(h.daily);
+  return quota > 0 && habitToday(h) >= quota;
+}
+function typeDoneToday(t) {
+  if (Array.isArray(t.children)) return t.children.some(typeDoneToday);
+  return isLockedToday(t) && yearValue(t.goals) > 0;
+}
+
+const MEDAL = 'M8.5 13.5L7 22l5-3 5 3-1.5-8.5M12 2a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M9.3 8.6l1.900 1.900 3.500-3.700';
+function medal(size) {
+  const svg = iconSvg(MEDAL, 'currentColor', size, '1.8');
+  svg.classList.add('medal');
+  return svg;
 }
 
 function habitTotal(h) {
@@ -397,7 +441,6 @@ function bindPress(node, onTap, onHold) {
 
 function renderGrid() {
   ensurePeriod();
-  els.yearLabel.textContent = String(currentYear());
   els.grid.textContent = '';
 
   if (!HABITS.length) {
@@ -405,6 +448,8 @@ function renderGrid() {
     return;
   }
 
+  const bump = state.bump;
+  state.bump = null;
   els.grid.style.gridTemplateRows = 'repeat(' + Math.ceil(HABITS.length / 3) + ', minmax(0, 1fr))';
 
   HABITS.forEach((h) => {
@@ -413,20 +458,30 @@ function renderGrid() {
     const goalMet = goal > 0 && total >= goal;
     const hasTypes = Array.isArray(h.types) && h.types.length > 0;
 
-    const tile = el('button', 'tile' + (goalMet ? ' goal-met' : ''));
+    const today = !goalMet && habitDoneToday(h);
+    const tile = el('button', 'tile' + (goalMet || today ? ' full' : '') + (bump === h.id ? ' bump' : ''));
+    tile.style.setProperty('--c', h.color);
     tile.type = 'button';
     tile.setAttribute('aria-label',
-      h.label + (goal ? ', ' + total + ' de ' + goal + (goalMet ? ', meta cumplida' : '') : '') + (hasTypes ? ', abrir tipos' : ', sumar 1'));
+      h.label + (goal ? ', ' + total + ' de ' + goal + (goalMet ? ', meta cumplida' : (today ? ', lo de hoy cumplido' : '')) : '') + (hasTypes ? ', abrir tipos' : ', sumar 1'));
     if (window.matchMedia('(hover: hover)').matches) {
       tile.title = hasTypes ? 'Clic: abrir tipos · Clic derecho: quitar 1' : 'Clic: +1 · Clic derecho o mantener: -1';
     }
-    tile.appendChild(iconSvg(h.icon, h.color, 34));
+    // El color sube con el avance; al cumplirse, la tarjeta se enciende
+    if (goal && !goalMet && !today) {
+      const fill = el('span', 'tile-fill');
+      fill.style.height = share(total, goal);
+      if (bump === h.id) fill.style.setProperty('--from', share(total - 1, goal));
+      tile.appendChild(fill);
+    }
+    tile.appendChild(iconSvg(h.icon, 'currentColor', 30, '1.8'));
+    if (goalMet) tile.appendChild(medal(30));
 
     const text = el('span', 'tile-text');
     if (goal) {
       const num = el('span', 'tile-num');
-      num.appendChild(el('span', 'tile-count', String(total)));
-      num.appendChild(el('span', 'tile-goal', 'de ' + goal));
+      num.appendChild(el('span', 'tile-count' + (total > 999 ? ' long' : ''), fmt(total)));
+      if (!goalMet) num.appendChild(el('span', 'tile-goal', '/' + fmt(goal)));
       text.appendChild(num);
     }
     text.appendChild(el('span', 'tile-name', h.label));
@@ -454,7 +509,8 @@ function renderGrid() {
 let sheetOpenedAt = 0;
 
 function openSheet(habit, mode) {
-  state.sheet = { habit, mode, sub: null };
+  // `single`: el botón entra directo a su único tipo
+  state.sheet = { habit, mode, sub: habit.single ? habit.types[0] : null };
   renderSheet();
   sheetOpenedAt = Date.now();
   els.sheetBackdrop.classList.remove('hidden');
@@ -499,11 +555,12 @@ function toggleMark(habit, t, done, parent, detail) {
 
 // Toque = abrir y marcar como hecho | Mantener ~0.5 s o clic derecho = quitar la marca (o ponerla sin abrir)
 function linkRow(habit, t, done, parent, detail) {
-  const row = el('button', 'row' + (done ? ' goal-met done' : ''));
+  const row = el('button', 'row' + (done ? ' full' : ''));
   row.type = 'button';
   row.setAttribute('aria-label', t.n + (done ? ', hecho' : '') + '. Abrir' + (done ? '; mantener para quitar la marca' : ' y marcar como hecho'));
   row.appendChild(el('span', 'row-name', t.n));
-  row.appendChild(t.min ? el('span', 'row-min', t.min + ' min') : el('span', 'row-count', String(typeCount(t))));
+  // Los videos quedan vistos para siempre; Anki es de cada día
+  row.appendChild(done && detail ? medal(26) : t.min ? el('span', 'row-min', t.min + ' min') : el('span', 'row-count', String(typeCount(t))));
   bindPress(row, () => {
     openLink(t.url);
     if (!done) toggleMark(habit, t, false, parent, detail);
@@ -592,13 +649,24 @@ function renderSheet() {
   const { habit, mode, sub } = state.sheet;
   const year = String(currentYear());
 
+  const canGoBack = Boolean(sub) && !(habit.single && sub === habit.types[0]);
   const titleText = sub ? sub.n : (mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label);
   els.sheetTitle.textContent = titleText;
-  els.sheetIcon.setAttribute('d', sub ? 'M15 18l-6-6 6-6' : (habit.icon || ''));
-  els.sheetIcon.setAttribute('stroke', sub ? '#ffffff' : (habit.color || '#ffffff'));
+  els.sheetRows.parentElement.style.setProperty('--c', habit.color);
+  const owner = sub || habit;
+  const ownerCap = sub && sub.videos ? 0 : (yearValue(owner.limits) || yearValue(owner.goals));
+  els.sheetTotal.textContent = ownerCap ? fmt(sub ? typeCount(sub) : habitTotal(habit)) + '/' + fmt(ownerCap) : '';
+  els.sheetIcon.parentElement.classList.toggle('hidden', !canGoBack);
   const titleWrap = els.sheetTitle.parentElement;
-  titleWrap.style.cursor = sub ? 'pointer' : 'default';
-  titleWrap.onclick = sub ? () => { state.sheet.sub = state.sheet.parent || null; state.sheet.parent = null; renderSheet(); } : null;
+  // El icono de la pantalla principal; en un nivel interno su lugar es la flecha de volver
+  titleWrap.querySelectorAll('.title-icon').forEach((node) => node.remove());
+  if (!canGoBack) {
+    const icon = iconSvg(habit.icon, '#ffffff', 28, '1.8');
+    icon.classList.add('title-icon');
+    titleWrap.insertBefore(icon, els.sheetTitle);
+  }
+  titleWrap.style.cursor = canGoBack ? 'pointer' : 'default';
+  titleWrap.onclick = canGoBack ? () => { state.sheet.sub = state.sheet.parent || null; state.sheet.parent = null; renderSheet(); } : null;
 
   if (els.sheetDocBtn) {
     if (habit.docUrl && !sub && mode !== 'undo') {
@@ -626,7 +694,8 @@ function renderSheet() {
   let lastGroup = null;
   items.forEach((t) => {
     if (!sub && t.grp && t.grp !== lastGroup) {
-      els.sheetRows.appendChild(el('span', 'group', t.grp));
+      // No repite el título de la hoja
+      if (t.grp !== habit.label) els.sheetRows.appendChild(el('span', 'group', t.grp));
       lastGroup = t.grp;
     }
     const n = typeCount(t);
@@ -634,34 +703,27 @@ function renderSheet() {
     const goal = Number((t.goals || {})[year] || 0);
     const cap = limit || goal;
     const goalMet = !limit && goal > 0 && n >= goal;
-    const limitOver = limit > 0 && n > limit;
+    const limitOver = isLost(t);
     const locked = mode === 'add' && !t.children && isLockedToday(t);
 
-    const row = el('button', 'row' + (goalMet ? ' goal-met' : (limitOver ? ' limit-over' : '')) + (locked ? ' locked' : ''));
+    const today = !goalMet && !limitOver && typeDoneToday(t);
+    const row = el('button', 'row' + (goalMet || today ? ' full' : (limitOver ? ' over' : '')) + (locked && !goalMet && !today && !limitOver ? ' locked' : ''));
     row.type = 'button';
+    row.setAttribute('aria-label', t.n + ', ' + n + (cap ? ' de ' + cap : '') + (goalMet ? ', meta cumplida' : (limitOver ? ', tope superado' : '')));
     if (locked) row.setAttribute('aria-disabled', 'true');
-    row.setAttribute('aria-label',
-      t.n + ', ' + n + (cap ? ' de ' + cap : '')
-      + (goalMet ? ', meta cumplida' : '')
-      + (limitOver ? ', límite superado' : '')
-      + (locked ? ', deshabilitado hoy' : '')
-      + (mode === 'undo' && !t.children ? ', quitar 1' : ''));
-
+    const name = el('span', 'row-name', t.n);
     if (t.children) {
-      const label = el('span', 'row-label');
-      label.appendChild(el('span', 'row-name', t.n));
       const chev = el('span', 'row-chev');
       chev.setAttribute('aria-hidden', 'true');
-      chev.appendChild(iconSvg('M9 6l6 6-6 6', '#8e8e93', 14, '2.2'));
-      label.appendChild(chev);
-      row.appendChild(label);
-    } else {
-      row.appendChild(el('span', 'row-name', t.n));
+      chev.appendChild(iconSvg('M9 6l6 6-6 6', 'currentColor', 15, '2.4'));
+      name.appendChild(chev);
     }
+    row.appendChild(name);
 
-    const val = el('span', 'row-val');
-    val.appendChild(el('span', 'row-count', String(n)));
-    if (cap) val.appendChild(el('span', 'row-goal', '/' + cap));
+    if (limitOver) row.appendChild(el('span', 'state-word', 'Fallado'));
+    if (goalMet) row.appendChild(medal(26));
+    const val = el('span', 'row-val', fmt(n));
+    if (cap && !goalMet) val.appendChild(el('span', 'row-cap', '/' + fmt(cap)));
     row.appendChild(val);
 
     bindPress(
@@ -674,7 +736,10 @@ function renderSheet() {
           renderSheet();
           return;
         }
-        if (locked) return;
+        if (locked) {
+          showToast(t.n + ' ya está hoy', false);
+          return;
+        }
         closeSheet();
         if (mode === 'undo') handleUndo(habit, t, '');
         else logEntry(habit, t);
@@ -730,6 +795,7 @@ async function logEntry(habit, type) {
   saveJSON(STORAGE_CACHE, state.data);
 
   state.lastAction = { habit, type, entry };
+  state.bump = habit.id;
   renderGrid();
   if (state.sheet) renderSheet();
   showToast(type ? habit.label + ' · ' + type.n + ' +1' : habit.label + ' +1', true);
@@ -834,13 +900,17 @@ async function flushQueue() {
   state.isFlushing = true;
   try {
     while (state.queue.length > 0) {
-      const item = state.queue[0];
-      item.tried = true;
+      // Los registros seguidos van juntos en un solo envío; quitar va aparte para respetar el orden
+      const items = [];
+      while (items.length < 20 && state.queue[items.length] && state.queue[items.length].action === 'log') {
+        items.push(state.queue[items.length]);
+      }
+      if (!items.length) items.push(state.queue[0]);
+      items.forEach((item) => { item.tried = true; });
       saveJSON(STORAGE_QUEUE, state.queue);
-      await postToGas(item);
-      // Quitar justo el enviado: la cola pudo cambiar durante la espera
-      const at = state.queue.indexOf(item);
-      if (at !== -1) state.queue.splice(at, 1);
+      await postToGas(items.length > 1 ? { action: 'batch', items } : items[0]);
+      // Quitar justo los enviados: la cola pudo cambiar durante la espera
+      state.queue = state.queue.filter((q) => !items.includes(q));
       saveJSON(STORAGE_QUEUE, state.queue);
     }
     setStatus('');

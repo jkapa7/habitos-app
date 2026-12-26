@@ -12,17 +12,16 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=41">
+  <link rel="stylesheet" href="styles.css?v=42">
 </head>
 <body>
   <div class="app">
     <header class="top">
       <div class="title">
         <h1>Hábitos</h1>
-        <span class="year" id="yearLabel"></span>
       </div>
       <div class="actions">
-        <button type="button" class="status-btn" id="statusBtn" aria-label="Estado de conexión">
+        <button type="button" class="status-btn hidden" id="statusBtn" aria-label="Estado de conexión">
           <span id="statusText"></span>
           <span class="dot" id="statusDot"></span>
         </button>
@@ -39,8 +38,9 @@
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
         <div class="sheet-head">
           <div class="sheet-title">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path id="sheetIcon" d="" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"></path></svg>
+            <svg class="back-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path id="sheetIcon" d="M15 18l-6-6 6-6" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"></path></svg>
             <span id="sheetTitle"></span>
+            <span id="sheetTotal"></span>
           </div>
           <div class="sheet-head-actions">
             <a class="close-btn hidden" id="sheetDocBtn" href="#" target="_blank" rel="noopener" aria-label="Ver plan" title="Ver plan">
@@ -86,6 +86,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=41"></script>
+  <script src="app.js?v=42"></script>
 </body>
 </html>

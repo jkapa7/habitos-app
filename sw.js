@@ -1,16 +1,16 @@
-const CACHE_NAME = 'app-v41';
+const CACHE_NAME = 'app-v42';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=41',
-  './app.js?v=41',
+  './styles.css?v=42',
+  './app.js?v=42',
   './manifest.json',
   './icon.svg'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS.map((a) => new Request(a, { cache: 'reload' }))))
   );
   self.skipWaiting();
 });
@@ -28,14 +28,30 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== location.origin) return;
 
-  // Primero la red, para que cargue la última versión cuando hay internet
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  if (event.request.method !== 'GET') return;
+
+  // Los archivos con ?v= nunca cambian: salen de la copia guardada
+  if (url.searchParams.has('v')) {
+    event.respondWith(caches.match(event.request).then((hit) => hit || fetchAndSave(event.request)));
+    return;
+  }
+
+  // El resto intenta la red; si tarda más de 1,5 s, abre con la copia guardada
+  event.respondWith((async () => {
+    const network = fetchAndSave(event.request);
+    network.catch(() => {});
+    const hit = await caches.match(event.request);
+    if (!hit) return network;
+    const slow = new Promise((resolve) => setTimeout(() => resolve(hit), 1500));
+    return Promise.race([network.catch(() => hit), slow]);
+  })());
 });
+
+async function fetchAndSave(request) {
+  const res = await fetch(request);
+  if (res.ok) {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put(request, res.clone());
+  }
+  return res;
+}
