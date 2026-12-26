@@ -639,9 +639,11 @@ h1 {
     transform: none;
   }
 }
-/* ---------- Hojas: el mismo color y filas claras al cumplirse ---------- */
+/* ---------- Hojas: un solo color para todas ---------- */
 
-#sheetBackdrop .sheet { background: color-mix(in srgb, var(--c) 15%, #111113); }
+:root { --hoja: #1b1930; --fila: #2b2952; --avance: #5f5ae6; }
+
+#sheetBackdrop .sheet { background: var(--hoja); }
 #sheetBackdrop .sheet-head { background: inherit; padding-bottom: 2px; }
 #sheetBackdrop .sheet-title { font-size: 28px; gap: 10px; align-items: center; }
 .title-icon { flex-shrink: 0; margin-right: -2px; }
@@ -666,7 +668,7 @@ h1 {
   overflow: hidden;
   border: 0;
   color: #ffffff;
-  background: color-mix(in srgb, var(--c) 32%, #131315);
+  background: var(--fila);
   text-align: left;
   user-select: none;
   -webkit-user-select: none;
@@ -674,6 +676,14 @@ h1 {
   transition: transform 0.12s ease;
 }
 #sheetBackdrop .row:active { transform: scale(0.98); }
+.row-fill {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  background: var(--avance);
+}
+.opening .row-fill { animation: grow 0.6s cubic-bezier(0.32, 0.72, 0, 1); }
+@keyframes grow { from { width: 0; } }
 
 /* Logrado: dorado medalla. Fallado (tope superado): rojo. Ningún hábito usa estos dos colores */
 .tile.full,
@@ -703,6 +713,13 @@ h1 {
   animation: shine 5s ease-in-out infinite;
   pointer-events: none;
 }
+/* Las filas son anchas y bajas: metal con luz propia y un reflejo más lento, que empieza con la hoja ya abierta */
+#sheetBackdrop .row.full { background: linear-gradient(105deg, #f7b500 0%, #ffd84f 22%, #fff0ae 38%, #ffd23f 54%, #f7b500 78%, #ffcf3d 100%); }
+#sheetBackdrop .row.full::before { width: 45%; animation: shine-row 3.6s linear 0.35s infinite backwards; }
+@keyframes shine-row {
+  0% { transform: translateX(-130%) skewX(-20deg); }
+  50%, 100% { transform: translateX(260%) skewX(-20deg); }
+}
 .tile.full:nth-child(3n + 2)::before { animation-delay: 0.18s; }
 .tile.full:nth-child(3n)::before { animation-delay: 0.36s; }
 @keyframes shine {
@@ -720,7 +737,7 @@ h1 {
 #sheetBackdrop .session { gap: 8px; }
 #sheetBackdrop .row { height: 58px; min-height: 0; padding: 0 16px; border-radius: 18px; flex-shrink: 0; box-shadow: none; }
 #sheetBackdrop .row-name { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.row-chev { display: inline-flex; opacity: 0.6; }
+.row-chev { display: inline-flex; color: inherit; opacity: 0.7; }
 .row-val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row-cap { font-size: 16px; font-weight: 600; opacity: 0.66; }
 #sheetBackdrop .rows > .group { padding: 0 4px; }
@@ -732,6 +749,7 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .tile.bump .tile-fill,
   .tile.full.bump,
+  .opening .row-fill,
   .tile.full::before,
   #sheetBackdrop .row.full::before { animation: none; }
 }

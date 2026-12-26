@@ -513,6 +513,8 @@ function openSheet(habit, mode) {
   state.sheet = { habit, mode, sub: habit.single ? habit.types[0] : null };
   renderSheet();
   sheetOpenedAt = Date.now();
+  els.sheetRows.classList.add('opening');
+  setTimeout(() => els.sheetRows.classList.remove('opening'), 900);
   els.sheetBackdrop.classList.remove('hidden');
   els.sheetRows.parentElement.scrollTop = 0;
 }
@@ -652,7 +654,6 @@ function renderSheet() {
   const canGoBack = Boolean(sub) && !(habit.single && sub === habit.types[0]);
   const titleText = sub ? sub.n : (mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label);
   els.sheetTitle.textContent = titleText;
-  els.sheetRows.parentElement.style.setProperty('--c', habit.color);
   const owner = sub || habit;
   const ownerCap = sub && sub.videos ? 0 : (yearValue(owner.limits) || yearValue(owner.goals));
   els.sheetTotal.textContent = ownerCap ? fmt(sub ? typeCount(sub) : habitTotal(habit)) + '/' + fmt(ownerCap) : '';
@@ -711,6 +712,13 @@ function renderSheet() {
     row.type = 'button';
     row.setAttribute('aria-label', t.n + ', ' + n + (cap ? ' de ' + cap : '') + (goalMet ? ', meta cumplida' : (limitOver ? ', tope superado' : '')));
     if (locked) row.setAttribute('aria-disabled', 'true');
+    // Barra horizontal: crece con el avance, como las tarjetas de afuera
+    if (cap && n && !goalMet && !today && !limitOver) {
+      const fill = el('span', 'row-fill');
+      fill.style.width = share(n, cap);
+      row.appendChild(fill);
+    }
+
     const name = el('span', 'row-name', t.n);
     if (t.children) {
       const chev = el('span', 'row-chev');
