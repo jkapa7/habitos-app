@@ -723,8 +723,8 @@ function renderSheet() {
     if (locked) row.setAttribute('aria-disabled', 'true');
     // Barra horizontal: crece con el avance, como las tarjetas de afuera
     if (cap && n && !goalMet && !today && !limitOver) {
-      const fill = el('span', 'row-fill');
-      fill.style.width = share(n, cap);
+      const fill = el('span', 'row-fill' + (limit ? ' used' : ''));
+      fill.style.setProperty('--p', Math.min(1, n / cap));
       row.appendChild(fill);
     }
 
