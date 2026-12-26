@@ -439,8 +439,15 @@ function bindPress(node, onTap, onHold) {
 
 // ---------- Pantalla principal ----------
 
+// El brillo sigue el mismo reloj aunque se vuelva a pintar: registrar algo no lo reinicia
+const SHINE_MS = 4800;
+function keepShine(node, start) {
+  node.style.setProperty('--reloj', -Math.round((performance.now() - start) % SHINE_MS) + 'ms');
+}
+
 function renderGrid() {
   ensurePeriod();
+  keepShine(els.grid, 0);
   els.grid.textContent = '';
 
   if (!HABITS.length) {
@@ -511,6 +518,7 @@ let sheetOpenedAt = 0;
 function openSheet(habit, mode) {
   // `single`: el botón entra directo a su único tipo
   state.sheet = { habit, mode, sub: habit.single ? habit.types[0] : null };
+  state.sheetShine = performance.now() + 300; // el primer destello, con la hoja ya arriba
   renderSheet();
   sheetOpenedAt = Date.now();
   els.sheetRows.classList.add('opening');
@@ -647,6 +655,7 @@ function openVideos(list) {
 }
 
 function renderSheet() {
+  keepShine(els.sheetBackdrop, state.sheetShine || 0);
   if (!state.sheet) return;
   const { habit, mode, sub } = state.sheet;
   const year = String(currentYear());
