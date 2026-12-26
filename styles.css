@@ -683,14 +683,6 @@ h1 {
   width: calc(100% * var(--p));
   background: var(--avance);
 }
-/* Topes: una línea que muestra cuánto se ha usado. La fila solo cambia de color al ganar o al perder */
-#sheetBackdrop .row-fill.used {
-  inset: auto auto 7px 16px;
-  width: calc((100% - 32px) * var(--p));
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.4);
-}
 .opening .row-fill { animation: grow 0.6s cubic-bezier(0.32, 0.72, 0, 1); }
 @keyframes grow { from { width: 0; } }
 
