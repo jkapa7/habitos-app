@@ -58,6 +58,8 @@ const $ = (id) => document.getElementById(id);
 const els = {
   grid: $('grid'),
   yearLabel: $('yearLabel'),
+  statusBtn: $('statusBtn'),
+  statusText: $('statusText'),
   statusDot: $('statusDot'),
   settingsBtn: $('settingsBtn'),
   sheetBackdrop: $('sheetBackdrop'),
@@ -71,6 +73,8 @@ const els = {
   settingsForm: $('settingsForm'),
   gasUrlInput: $('gasUrlInput'),
   pinInput: $('pinInput'),
+  settingsStatus: $('settingsStatus'),
+  settingsSubmit: $('settingsSubmit'),
   toast: $('toast'),
   toastText: $('toastText'),
   toastUndoBtn: $('toastUndoBtn')
@@ -80,8 +84,46 @@ function currentYear() {
   return getBogotaParts().anio;
 }
 
-function setDot(status) {
-  els.statusDot.className = 'dot' + (status ? ' ' + status : '');
+// ---------- Estado de la conexión ----------
+
+const ERRORS = {
+  config: 'Conectar',
+  red: 'Sin conexión',
+  pin: 'PIN incorrecto',
+  bloqueo: 'Bloqueado 15 min',
+  servidor: 'Error del servidor'
+};
+
+// Versiones que caben en un renglón del encabezado
+const SHORT_ERRORS = { bloqueo: 'Bloqueado', servidor: 'Error' };
+
+function pendingText() {
+  const n = state.queue.length;
+  return n ? n + (n === 1 ? ' pendiente' : ' pendientes') : '';
+}
+
+// `error` es una clave de ERRORS, o '' si todo está guardado en la hoja.
+function setStatus(error) {
+  const pending = error ? pendingText() : '';
+  const temporary = error === 'red' || error === 'servidor';
+  els.statusDot.className = 'dot ' + (error ? 'err' : 'ok');
+  els.statusText.textContent = error ? (temporary && pending ? pending : (SHORT_ERRORS[error] || ERRORS[error])) : '';
+  const full = error ? ERRORS[error] + (pending ? ' · ' + pending : '') : 'Todo guardado';
+  els.statusBtn.setAttribute('aria-label', full + '. Abrir conexión');
+  if (!els.settingsForm.dataset.busy) showSettingsStatus(full, Boolean(error));
+}
+
+function showSettingsStatus(text, isError) {
+  els.settingsStatus.textContent = text;
+  els.settingsStatus.classList.toggle('err', isError);
+}
+
+function errorKind(err) {
+  return (err && err.kind) || 'servidor';
+}
+
+function appError(kind) {
+  return Object.assign(new Error(ERRORS[kind]), { kind });
 }
 
 function yearValue(map) {
@@ -127,8 +169,15 @@ function docLink(url, label) {
 
 // ---------- Conteos ----------
 
-function ensureTodayCache(todayStr) {
+// Al cambiar el día se borran los conteos de hoy; al cambiar el año, también los del año.
+function ensurePeriod() {
+  const todayStr = getBogotaParts().fecha;
   if (state.data.today !== todayStr) {
+    if (String(state.data.today || '').slice(0, 4) !== todayStr.slice(0, 4)) {
+      state.data.yearCounts = {};
+      state.data.subtypeCounts = {};
+      state.data.yearDates = {};
+    }
     state.data.today = todayStr;
     state.data.todayCounts = {};
     state.data.todaySubtypeCounts = {};
@@ -269,10 +318,10 @@ function applyYearDateDelta(yearDates, habito, subtipos, delta, fecha) {
 }
 
 function applyDelta(habito, subtipo, delta, fecha) {
+  ensurePeriod();
   if (!state.data.yearCounts) state.data.yearCounts = {};
   if (!state.data.subtypeCounts) state.data.subtypeCounts = {};
   const todayStr = getBogotaParts().fecha;
-  ensureTodayCache(todayStr);
 
   if (!fecha || Number(fecha.slice(0, 4)) === currentYear()) {
     const yc = state.data.yearCounts;
@@ -347,6 +396,7 @@ function bindPress(node, onTap, onHold) {
 // ---------- Pantalla principal ----------
 
 function renderGrid() {
+  ensurePeriod();
   els.yearLabel.textContent = String(currentYear());
   els.grid.textContent = '';
 
@@ -698,6 +748,7 @@ function undoCandidates(habit, type) {
 }
 
 async function handleUndo(habit, type, specificId, fechaHint) {
+  ensurePeriod();
   const candidates = undoCandidates(habit, type);
   const chosen = candidates.find((p) => pairCount(p) > 0);
   if (!chosen && !specificId) {
@@ -712,17 +763,19 @@ async function handleUndo(habit, type, specificId, fechaHint) {
   renderGrid();
   if (state.sheet) renderSheet();
 
-  // Si el registro todavía estaba en la cola local, basta con sacarlo de ahí
+  // Si el registro nunca se intentó enviar, basta con sacarlo de la cola. Si ya se intentó,
+  // puede estar en la hoja aunque no haya llegado la respuesta: se anula por su id.
   let idx = -1;
   for (let i = state.queue.length - 1; i >= 0; i--) {
     const q = state.queue[i];
-    if (q.action !== 'log') continue;
+    if (q.action !== 'log' || state.queue.some((u) => u.action === 'undo' && u.id === q.id)) continue;
     const ok = specificId
       ? q.id === specificId
       : candidates.some((p) => q.habito === p.h && (q.subtipo || '') === (p.s || ''));
     if (ok) { idx = i; break; }
   }
-  if (idx !== -1) {
+  const queued = state.queue[idx];
+  if (queued && !queued.tried) {
     state.queue.splice(idx, 1);
     saveJSON(STORAGE_QUEUE, state.queue);
     showToast('Quitado en ' + habit.label, false);
@@ -730,12 +783,16 @@ async function handleUndo(habit, type, specificId, fechaHint) {
   }
 
   const sameHabito = candidates.filter((p) => p.h === pair.h && p.s).map((p) => p.s);
+  const targetId = specificId || (queued ? queued.id : '');
+  const several = !targetId && sameHabito.length > 1;
   const payload = {
     action: 'undo',
-    id: specificId || '',
+    opId: makeId(), // el servidor ignora la repetición de una misma orden
+    id: targetId,
     habito: pair.h,
-    subtipo: specificId ? '' : (sameHabito.length > 1 ? '' : pair.s),
-    subtipos: specificId ? [] : (sameHabito.length > 1 ? sameHabito : []),
+    subtipo: several ? '' : pair.s,
+    subtipos: several ? sameHabito : [],
+    anio: currentYear(),
     fecha: ''
   };
   showToast(type ? '-1 ' + habit.label + ' · ' + type.n : '-1 ' + habit.label, false);
@@ -748,50 +805,67 @@ async function sendOrQueue(payload) {
   state.queue.push(payload);
   saveJSON(STORAGE_QUEUE, state.queue);
   if (!state.cfg.gasUrl) {
-    setDot('err');
+    setStatus('config');
     return;
   }
   await flushQueue();
 }
 
 async function postToGas(payload) {
-  const res = await fetch(state.cfg.gasUrl, {
-    method: 'POST',
-    keepalive: true,
-    body: JSON.stringify({ ...payload, token: state.cfg.pin || '' })
-  });
-  return res.json();
+  let res;
+  try {
+    res = await fetch(state.cfg.gasUrl, {
+      method: 'POST',
+      keepalive: true,
+      body: JSON.stringify({ ...payload, tried: undefined, token: state.cfg.pin || '' })
+    });
+  } catch {
+    throw appError('red');
+  }
+  const data = await res.json().catch(() => null);
+  if (data && data.ok) return data;
+  const msg = String((data && data.error) || '');
+  throw appError(/^PIN/.test(msg) ? 'pin' : (/^Bloqueado/.test(msg) ? 'bloqueo' : 'servidor'));
 }
 
+// Devuelve '' o la clave del error.
 async function flushQueue() {
-  if (!state.cfg.gasUrl || state.queue.length === 0 || state.isFlushing) return;
+  if (!state.cfg.gasUrl || state.queue.length === 0 || state.isFlushing) return '';
   state.isFlushing = true;
   try {
     while (state.queue.length > 0) {
-      const res = await postToGas(state.queue[0]);
-      if (!res.ok) throw new Error(res.error || 'Error');
-      state.queue.shift();
+      const item = state.queue[0];
+      item.tried = true;
+      saveJSON(STORAGE_QUEUE, state.queue);
+      await postToGas(item);
+      // Quitar justo el enviado: la cola pudo cambiar durante la espera
+      const at = state.queue.indexOf(item);
+      if (at !== -1) state.queue.splice(at, 1);
       saveJSON(STORAGE_QUEUE, state.queue);
     }
-    setDot('ok');
-  } catch {
-    setDot('err');
+    setStatus('');
+    return '';
+  } catch (err) {
+    setStatus(errorKind(err));
+    return errorKind(err);
   } finally {
     state.isFlushing = false;
   }
 }
 
+// Devuelve '' o la clave del error.
 async function syncFromServer() {
   if (!state.cfg.gasUrl) {
-    setDot('err');
-    return;
+    setStatus('config');
+    return 'config';
   }
   try {
-    await flushQueue();
+    const flushError = await flushQueue();
+    // Sin red o con el PIN malo no vale la pena insistir (cada PIN malo cuenta para el bloqueo)
+    if (flushError && flushError !== 'servidor') return flushError;
 
     const parts = getBogotaParts();
     const data = await postToGas({ action: 'sync', year: parts.anio, today: parts.fecha });
-    if (!data.ok) throw new Error(data.error || 'Error');
 
     if (Array.isArray(data.config) && data.config.length) {
       HABITS = data.config;
@@ -825,7 +899,7 @@ async function syncFromServer() {
             todaySubtypeCounts[q.habito][q.subtipo] = Number(todaySubtypeCounts[q.habito][q.subtipo] || 0) + 1;
           }
         }
-      } else if (q.action === 'undo') {
+      } else if (q.action === 'undo' && (!q.anio || q.anio === parts.anio)) {
         yearCounts[q.habito] = Math.max(0, Number(yearCounts[q.habito] || 0) - 1);
         const subs = q.subtipo ? [q.subtipo] : (q.subtipos || []);
         const map = subtypeCounts[q.habito];
@@ -863,19 +937,23 @@ async function syncFromServer() {
     saveJSON(STORAGE_CACHE, state.data);
     renderGrid();
     if (state.sheet) renderSheet();
-    setDot(state.queue.length === 0 ? 'ok' : 'err');
-  } catch {
-    setDot('err');
+    setStatus(flushError);
+    return flushError;
+  } catch (err) {
+    setStatus(errorKind(err));
+    return errorKind(err);
   }
 }
 
 // ---------- Eventos ----------
 
-els.settingsBtn.addEventListener('click', () => {
+function openSettings() {
   els.gasUrlInput.value = state.cfg.gasUrl || '';
   els.pinInput.value = state.cfg.pin || '';
   els.settingsBackdrop.classList.remove('hidden');
-});
+}
+els.settingsBtn.addEventListener('click', openSettings);
+els.statusBtn.addEventListener('click', openSettings);
 els.settingsClose.addEventListener('click', () => els.settingsBackdrop.classList.add('hidden'));
 els.settingsBackdrop.addEventListener('click', (e) => {
   if (e.target === els.settingsBackdrop) els.settingsBackdrop.classList.add('hidden');
@@ -887,10 +965,29 @@ els.sheetBackdrop.addEventListener('click', (e) => {
 
 els.settingsForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  state.cfg = { gasUrl: els.gasUrlInput.value.trim(), pin: els.pinInput.value.trim() };
+  if (els.settingsForm.dataset.busy) return;
+  const gasUrl = els.gasUrlInput.value.trim();
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasUrl)) {
+    showSettingsStatus('La URL debe terminar en /exec', true);
+    return;
+  }
+  // Se prueba antes de guardar: si falla, sigue la conexión anterior
+  const previous = state.cfg;
+  els.settingsForm.dataset.busy = '1';
+  els.settingsSubmit.disabled = true;
+  showSettingsStatus('Probando…', false);
+  state.cfg = { gasUrl, pin: els.pinInput.value.trim() };
+  const error = await syncFromServer();
+  delete els.settingsForm.dataset.busy;
+  els.settingsSubmit.disabled = false;
+  if (error) {
+    state.cfg = previous;
+    showSettingsStatus(ERRORS[error] + '. No se guardó', true);
+    return;
+  }
   saveJSON(STORAGE_CFG, state.cfg);
   els.settingsBackdrop.classList.add('hidden');
-  await syncFromServer();
+  showToast('Conectado', false);
 });
 
 els.toastUndoBtn.addEventListener('click', () => {
@@ -907,7 +1004,9 @@ els.toastUndoBtn.addEventListener('click', () => {
 
 window.addEventListener('online', syncFromServer);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && state.cfg.gasUrl) syncFromServer();
+  if (document.visibilityState !== 'visible') return;
+  renderGrid();
+  if (state.cfg.gasUrl) syncFromServer();
 });
 
 document.addEventListener('keydown', (e) => {
@@ -922,4 +1021,4 @@ if ('serviceWorker' in navigator) {
 
 renderGrid();
 if (state.cfg.gasUrl) syncFromServer();
-else setDot('err');
+else setStatus('config');

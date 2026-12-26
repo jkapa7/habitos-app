@@ -76,6 +76,32 @@ h1 {
   gap: 6px;
 }
 
+.status-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 24px;
+  height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: #ff9f0a;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.form-status {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.form-status.err { color: #ff9f0a; }
+
+.primary-btn:disabled { opacity: 0.5; }
+
 .dot {
   width: 8px;
   height: 8px;
@@ -461,6 +487,7 @@ h1 {
 .row:focus-visible,
 .row-doc-btn:focus-visible,
 .icon-btn:focus-visible,
+.status-btn:focus-visible,
 .close-btn:focus-visible,
 .primary-btn:focus-visible,
 .undo-btn:focus-visible {

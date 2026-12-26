@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=40">
+  <link rel="stylesheet" href="styles.css?v=41">
 </head>
 <body>
   <div class="app">
@@ -22,7 +22,10 @@
         <span class="year" id="yearLabel"></span>
       </div>
       <div class="actions">
-        <span class="dot" id="statusDot" role="img" aria-label="Estado de conexión"></span>
+        <button type="button" class="status-btn" id="statusBtn" aria-label="Estado de conexión">
+          <span id="statusText"></span>
+          <span class="dot" id="statusDot"></span>
+        </button>
         <button type="button" class="icon-btn" id="settingsBtn" aria-label="Configuración">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="#8e8e93" stroke-width="1.8" stroke-linecap="round"></path><circle cx="16" cy="7" r="2.2" stroke="#8e8e93" stroke-width="1.8"></circle><circle cx="8" cy="17" r="2.2" stroke="#8e8e93" stroke-width="1.8"></circle></svg>
         </button>
@@ -68,9 +71,10 @@
           </label>
           <label class="field">
             <span>PIN</span>
-            <input type="password" id="pinInput" placeholder="PIN" autocomplete="off">
+            <input type="password" id="pinInput" placeholder="PIN" autocomplete="off" required>
           </label>
-          <button type="submit" class="primary-btn">Guardar</button>
+          <p class="form-status" id="settingsStatus" role="status"></p>
+          <button type="submit" class="primary-btn" id="settingsSubmit">Guardar</button>
         </form>
       </div>
     </div>
@@ -82,6 +86,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=40"></script>
+  <script src="app.js?v=41"></script>
 </body>
 </html>
