@@ -1,6 +1,6 @@
 {
-  "name": "Hábitos",
-  "short_name": "Hábitos",
+  "name": "Misiones",
+  "short_name": "Misiones",
   "description": "Registro rápido",
   "start_url": "./index.html",
   "display": "standalone",

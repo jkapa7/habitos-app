@@ -52,14 +52,30 @@ button {
 
 .title {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
 }
+
+.period {
+  font-size: 14px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Si hay un aviso de conexión, la semana le cede el espacio */
+.top:has(.status-btn:not(.hidden)) .week { display: none; }
 
 h1 {
   margin: 0;
-  font-size: 34px;
-  line-height: 40px;
+  font-size: 29px;
+  line-height: 31px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -309,6 +325,8 @@ h1 {
 
 .row:active { background: var(--row-pressed); }
 
+.row.still { pointer-events: none; }
+
 .row.locked {
   opacity: 0.38;
   cursor: not-allowed;
@@ -436,6 +454,7 @@ h1 {
 }
 
 .tile:focus-visible,
+.title:focus-visible,
 .row:focus-visible,
 .row-doc-btn:focus-visible,
 .icon-btn:focus-visible,

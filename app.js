@@ -57,6 +57,8 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const els = {
   grid: $('grid'),
+  yearBtn: $('yearBtn'),
+  periodText: $('periodText'),
   statusBtn: $('statusBtn'),
   statusText: $('statusText'),
   statusDot: $('statusDot'),
@@ -132,6 +134,50 @@ function yearValue(map) {
   return Number(v || 0);
 }
 
+// ---------- Trimestres ----------
+
+// Desde 2027 cada meta o tope del año se cumple por trimestre y los conteos vuelven a empezar.
+const QUARTERS_FROM = 2027;
+const QUARTER_NAMES = ['Enero a marzo', 'Abril a junio', 'Julio a septiembre', 'Octubre a diciembre'];
+let wholeYear = false; // solo mientras se calcula el total del año
+
+function hasQuarters(fecha) {
+  return Number(fecha.slice(0, 4)) >= QUARTERS_FROM;
+}
+
+function quarterIndex(fecha) {
+  return Math.floor((Number(fecha.slice(5, 7)) - 1) / 3);
+}
+
+// Primer día del periodo en curso: el trimestre o, antes de 2027, el año.
+function periodStart(fecha) {
+  const month = hasQuarters(fecha) ? quarterIndex(fecha) * 3 + 1 : 1;
+  return fecha.slice(0, 4) + '-' + String(month).padStart(2, '0') + '-01';
+}
+
+// Semanas de lunes a domingo. Solo cuentan las completas: los días sueltos del comienzo
+// son parte de la primera y los del final, de la última. En 2027 son 12 por trimestre.
+function quarterWeek(fecha) {
+  const DAY = 86400000;
+  const start = Date.parse(periodStart(fecha));
+  const end = Date.UTC(Number(fecha.slice(0, 4)), quarterIndex(fecha) * 3 + 3, 1);
+  const monday = start + ((8 - new Date(start).getUTCDay()) % 7) * DAY;
+  const total = Math.floor((end - monday) / (7 * DAY));
+  const week = Math.floor((Date.parse(fecha) - monday) / (7 * DAY)) + 1;
+  return { week: Math.min(total, Math.max(1, week)), total };
+}
+
+function inYear(fn) {
+  wholeYear = true;
+  try { return fn(); } finally { wholeYear = false; }
+}
+
+// Meta o tope del periodo. Lo que no divide exacto entre 4 se redondea hacia arriba.
+function goalValue(map) {
+  const v = yearValue(map);
+  return wholeYear || !hasQuarters(getBogotaParts().fecha) ? v : Math.ceil(v / 4);
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -171,6 +217,7 @@ function docLink(url, label) {
 // ---------- Conteos ----------
 
 // Al cambiar el día se borran los conteos de hoy; al cambiar el año, también los del año.
+// Al cambiar el trimestre, lo que iba del año pasa a `before` y se descuenta.
 function ensurePeriod() {
   const todayStr = getBogotaParts().fecha;
   if (state.data.today !== todayStr) {
@@ -178,6 +225,12 @@ function ensurePeriod() {
       state.data.yearCounts = {};
       state.data.subtypeCounts = {};
       state.data.yearDates = {};
+      state.data.before = {};
+    } else if (periodStart(state.data.today) !== periodStart(todayStr)) {
+      state.data.before = JSON.parse(JSON.stringify({
+        yearCounts: state.data.yearCounts || {},
+        subtypeCounts: state.data.subtypeCounts || {}
+      }));
     }
     state.data.today = todayStr;
     state.data.todayCounts = {};
@@ -186,11 +239,20 @@ function ensurePeriod() {
 }
 
 // Cuenta de un par (habito, subtipo). Sin subtipo se usa el total del hábito.
-function pairCount(p) {
-  const sc = state.data.subtypeCounts || {};
-  const yc = state.data.yearCounts || {};
+function countIn(data, p) {
+  const sc = (data && data.subtypeCounts) || {};
+  const yc = (data && data.yearCounts) || {};
   if (p.s) return Number((sc[p.h] || {})[p.s] || 0);
   return Number(yc[p.h] || 0);
+}
+
+function yearPairCount(p) {
+  return countIn(state.data, p);
+}
+
+// Lo del trimestre: el año menos lo anterior al trimestre.
+function pairCount(p) {
+  return wholeYear ? yearPairCount(p) : Math.max(0, yearPairCount(p) - countIn(state.data.before, p));
 }
 
 function todayPairCount(p) {
@@ -225,13 +287,14 @@ function distinctDaysCount(t) {
   const yd = state.data.yearDates;
   if (!yd) return null;
   const pairs = collectReadPairs(t);
+  const from = wholeYear ? '' : periodStart(getBogotaParts().fecha);
   const dates = new Set();
   pairs.forEach((p) => {
     const byDate = yd[p.h];
     if (!byDate) return;
     Object.keys(byDate).forEach((fecha) => {
       const bySub = byDate[fecha];
-      if (!bySub) return;
+      if (!bySub || fecha < from) return;
       if (p.s) {
         if (Number(bySub[p.s] || 0) > 0) dates.add(fecha);
       } else if (Object.keys(bySub).some((s) => Number(bySub[s] || 0) > 0)) {
@@ -260,8 +323,11 @@ function countByDayHabitIds() {
 function typeCount(t) {
   // Cada dos actividades marcadas son una sesión. Los registros sin subtipo, de antes, no cuentan.
   if (t.halves) return Math.floor(t.children.reduce((a, c) => a + typeCount(c), 0) / 2);
-  // Una sesión de videos cuenta cuando todos los suyos están marcados.
-  if (t.videos) return yearSessions(t).filter((s) => sessionSeen(t, s)).length;
+  // Una sesión de videos cuenta cuando todos los suyos están marcados, en el periodo en que se terminó.
+  if (t.videos) {
+    return yearSessions(t).filter((s) => sessionSeen(t, s) &&
+      s.v.some(([, id]) => pairCount({ h: t.mark, s: id }) > 0)).length;
+  }
   if (t.countByDay) {
     const days = distinctDaysCount(t);
     if (days !== null) return days;
@@ -299,10 +365,10 @@ function isLost(t) {
   return overLimit(t);
 }
 function overLimit(t) {
-  const limit = yearValue(t.limits);
+  const limit = goalValue(t.limits);
   return limit > 0 && typeCount(t) > limit;
 }
-// Dorado del día, sin medalla: se cumplió la cuota diaria del botón (`daily`) o la actividad de una vez al día
+// Dorado del día, sin medalla: se cumplió la cuota diaria del botón (`daily`) o, en las hojas, una actividad con meta
 function habitToday(h) {
   if (!Array.isArray(h.types)) return todayPairCount({ h: h.id });
   return h.types.reduce((a, t) => a + (t.total === false ? 0 : typeTodayCount(t)), 0);
@@ -313,7 +379,7 @@ function habitDoneToday(h) {
 }
 function typeDoneToday(t) {
   if (Array.isArray(t.children)) return t.children.some(typeDoneToday);
-  return isLockedToday(t) && yearValue(t.goals) > 0;
+  return goalValue(t.goals) > 0 && typeTodayCount(t) >= 1; // también las que se pueden repetir
 }
 
 const MEDAL = 'M8.5 13.5L7 22l5-3 5 3-1.5-8.5M12 2a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M9.3 8.6l1.900 1.900 3.500-3.700';
@@ -449,6 +515,12 @@ function renderGrid() {
   ensurePeriod();
   keepShine(els.grid, 0);
   els.grid.textContent = '';
+  const { fecha } = getBogotaParts();
+  els.periodText.textContent = hasQuarters(fecha) ? QUARTER_NAMES[quarterIndex(fecha)] : 'Año ' + fecha.slice(0, 4);
+  if (hasQuarters(fecha)) {
+    const { week, total } = quarterWeek(fecha);
+    els.periodText.appendChild(el('span', 'week', ' · Semana ' + week + ' de ' + total));
+  }
 
   if (!HABITS.length) {
     els.grid.appendChild(el('div', 'empty-hint', 'Toca ⚙ y conecta tu URL y PIN'));
@@ -460,7 +532,7 @@ function renderGrid() {
   els.grid.style.gridTemplateRows = 'repeat(' + Math.ceil(HABITS.length / 3) + ', minmax(0, 1fr))';
 
   HABITS.forEach((h) => {
-    const goal = yearValue(h.goals);
+    const goal = goalValue(h.goals);
     const total = habitTotal(h);
     const goalMet = goal > 0 && total >= goal;
     const hasTypes = Array.isArray(h.types) && h.types.length > 0;
@@ -527,6 +599,45 @@ function openSheet(habit, mode) {
   els.sheetRows.parentElement.scrollTop = 0;
 }
 
+// El total del año, al tocar el nombre de la app. Solo se mira: no registra nada.
+function openYear() {
+  state.sheet = { year: true };
+  state.sheetShine = performance.now() + 300;
+  renderSheet();
+  els.sheetBackdrop.classList.remove('hidden');
+  els.sheetRows.parentElement.scrollTop = 0;
+}
+
+function renderYear() {
+  els.sheetTitle.textContent = 'Año ' + currentYear();
+  els.sheetTotal.textContent = '';
+  els.sheetIcon.parentElement.classList.add('hidden');
+  const titleWrap = els.sheetTitle.parentElement;
+  titleWrap.querySelectorAll('.title-icon').forEach((node) => node.remove());
+  titleWrap.style.cursor = 'default';
+  titleWrap.onclick = null;
+  els.sheetDocBtn.classList.add('hidden');
+  els.sheetRows.textContent = '';
+  HABITS.forEach((h) => {
+    const goal = yearValue(h.goals);
+    if (!goal) return;
+    const n = inYear(() => habitTotal(h));
+    const met = n >= goal;
+    const row = el('div', 'row still' + (met ? ' full' : ''));
+    if (n && !met) {
+      const fill = el('span', 'row-fill');
+      fill.style.setProperty('--p', n / goal);
+      row.appendChild(fill);
+    }
+    row.appendChild(el('span', 'row-name', h.label));
+    if (met) row.appendChild(medal(26));
+    const val = el('span', 'row-val', fmt(n));
+    if (!met) val.appendChild(el('span', 'row-cap', '/' + fmt(goal)));
+    row.appendChild(val);
+    els.sheetRows.appendChild(row);
+  });
+}
+
 function closeSheet() {
   state.sheet = null;
   els.sheetBackdrop.classList.add('hidden');
@@ -585,7 +696,7 @@ function yearSessions(list) {
 }
 
 function videoSeen(list, id) {
-  return pairCount({ h: list.mark, s: id }) > 0;
+  return yearPairCount({ h: list.mark, s: id }) > 0; // un video visto sigue visto al cambiar el trimestre
 }
 
 function sessionSeen(list, s) {
@@ -623,10 +734,13 @@ function renderVideos(habit, list, parent) {
 }
 
 // La sesión de hoy: la que está empezada; si no, la terminada hoy; si no, la primera pendiente.
-function todaySession(list) {
+// Si ya hizo Anki y la cuota del día pide más, sigue de largo a la próxima.
+function todaySession(habit, t, list) {
   const all = yearSessions(list);
   const next = all.findIndex((s) => !sessionSeen(list, s));
   if (next !== -1 && all[next].v.some(([, id]) => videoSeen(list, id))) return next;
+  const linksDone = t.children.every((c) => !c.url || typeTodayCount(c) > 0);
+  if (next !== -1 && linksDone && !habitDoneToday(habit)) return next;
   for (let i = all.length - 1; i >= 0; i--) {
     if (sessionSeen(list, all[i]) && all[i].v.some(([, id]) => todayPairCount({ h: list.mark, s: id }) > 0)) return i;
   }
@@ -636,7 +750,7 @@ function todaySession(list) {
 // Una sola pantalla con lo de hoy; la lista completa queda aparte.
 function renderToday(habit, t) {
   const list = t.children.find((c) => c.videos);
-  const i = todaySession(list);
+  const i = todaySession(habit, t, list);
   if (i >= 0) {
     els.sheetRows.appendChild(sessionBox(habit, list, t, yearSessions(list)[i], i, t.children.filter((c) => c.url)));
   }
@@ -657,14 +771,17 @@ function openVideos(list) {
 function renderSheet() {
   keepShine(els.sheetBackdrop, state.sheetShine || 0);
   if (!state.sheet) return;
+  if (state.sheet.year) {
+    renderYear();
+    return;
+  }
   const { habit, mode, sub } = state.sheet;
-  const year = String(currentYear());
 
   const canGoBack = Boolean(sub) && !(habit.single && sub === habit.types[0]);
   const titleText = sub ? sub.n : (mode === 'undo' ? 'Quitar 1 · ' + habit.label : habit.label);
   els.sheetTitle.textContent = titleText;
   const owner = sub || habit;
-  const ownerCap = sub && sub.videos ? 0 : (yearValue(owner.limits) || yearValue(owner.goals));
+  const ownerCap = sub && sub.videos ? 0 : (goalValue(owner.limits) || goalValue(owner.goals));
   els.sheetTotal.textContent = ownerCap ? fmt(sub ? typeCount(sub) : habitTotal(habit)) + '/' + fmt(ownerCap) : '';
   els.sheetIcon.parentElement.classList.toggle('hidden', !canGoBack);
   const titleWrap = els.sheetTitle.parentElement;
@@ -709,8 +826,8 @@ function renderSheet() {
       lastGroup = t.grp;
     }
     const n = typeCount(t);
-    const limit = Number((t.limits || {})[year] || 0);
-    const goal = Number((t.goals || {})[year] || 0);
+    const limit = goalValue(t.limits);
+    const goal = goalValue(t.goals);
     const cap = limit || goal;
     const goalMet = !limit && goal > 0 && n >= goal;
     const limitOver = isLost(t);
@@ -833,7 +950,7 @@ function undoCandidates(habit, type) {
 async function handleUndo(habit, type, specificId, fechaHint) {
   ensurePeriod();
   const candidates = undoCandidates(habit, type);
-  const chosen = candidates.find((p) => pairCount(p) > 0);
+  const chosen = candidates.find((p) => (type && type.url ? yearPairCount(p) : pairCount(p)) > 0);
   if (!chosen && !specificId) {
     showToast('Nada para quitar en ' + habit.label, false);
     return;
@@ -952,7 +1069,7 @@ async function syncFromServer() {
     if (flushError && flushError !== 'servidor') return flushError;
 
     const parts = getBogotaParts();
-    const data = await postToGas({ action: 'sync', year: parts.anio, today: parts.fecha });
+    const data = await postToGas({ action: 'sync', year: parts.anio, today: parts.fecha, from: periodStart(parts.fecha) });
 
     if (Array.isArray(data.config) && data.config.length) {
       HABITS = data.config;
@@ -964,6 +1081,7 @@ async function syncFromServer() {
     const yearCounts = { ...(data.yearCounts || {}) };
     const subtypeCounts = JSON.parse(JSON.stringify(data.subtypeCounts || {}));
     const yearDates = data.yearDates ? JSON.parse(JSON.stringify(data.yearDates)) : {};
+    const before = { yearCounts: {}, subtypeCounts: {}, ...(data.before || {}) };
     const cbdHabits = countByDayHabitIds();
 
     // Lo que siga pendiente en la cola se refleja sobre la lectura del servidor
@@ -974,6 +1092,14 @@ async function syncFromServer() {
           if (q.subtipo) {
             if (!subtypeCounts[q.habito]) subtypeCounts[q.habito] = {};
             subtypeCounts[q.habito][q.subtipo] = Number(subtypeCounts[q.habito][q.subtipo] || 0) + 1;
+          }
+          // Quedó pendiente desde el trimestre pasado: suma al año, no a este trimestre
+          if (q.fecha && q.fecha < periodStart(parts.fecha)) {
+            before.yearCounts[q.habito] = Number(before.yearCounts[q.habito] || 0) + 1;
+            if (q.subtipo) {
+              if (!before.subtypeCounts[q.habito]) before.subtypeCounts[q.habito] = {};
+              before.subtypeCounts[q.habito][q.subtipo] = Number(before.subtypeCounts[q.habito][q.subtipo] || 0) + 1;
+            }
           }
           if (cbdHabits.has(q.habito) && q.fecha) {
             applyYearDateDelta(yearDates, q.habito, q.subtipo ? [q.subtipo] : [], 1, q.fecha);
@@ -1019,7 +1145,8 @@ async function syncFromServer() {
       todaySubtypeCounts,
       yearCounts,
       subtypeCounts,
-      yearDates
+      yearDates,
+      before
     };
     saveJSON(STORAGE_CACHE, state.data);
     renderGrid();
@@ -1045,6 +1172,7 @@ els.settingsClose.addEventListener('click', () => els.settingsBackdrop.classList
 els.settingsBackdrop.addEventListener('click', (e) => {
   if (e.target === els.settingsBackdrop) els.settingsBackdrop.classList.add('hidden');
 });
+els.yearBtn.addEventListener('click', openYear);
 els.sheetClose.addEventListener('click', closeSheet);
 els.sheetBackdrop.addEventListener('click', (e) => {
   if (e.target === els.sheetBackdrop) closeSheet();

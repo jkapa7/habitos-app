@@ -9,20 +9,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Hábitos">
+  <meta name="apple-mobile-web-app-title" content="Misiones">
   <meta name="theme-color" content="#000000">
-  <title>Hábitos</title>
+  <title>Misiones</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=47">
+  <link rel="stylesheet" href="styles.css?v=48">
 </head>
 <body>
   <div class="app">
     <header class="top">
-      <div class="title">
-        <h1>Hábitos</h1>
-      </div>
+      <button type="button" class="title" id="yearBtn" aria-label="Misiones. Ver el total del año">
+        <h1>Misiones</h1>
+        <span class="period" id="periodText"></span>
+      </button>
       <div class="actions">
         <button type="button" class="status-btn hidden" id="statusBtn" aria-label="Estado de conexión">
           <span id="statusText"></span>
@@ -89,6 +90,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=47"></script>
+  <script src="app.js?v=48"></script>
 </body>
 </html>
