@@ -674,16 +674,16 @@ function toggleMark(habit, t, done, parent, detail) {
   showToast(typeCount(parent) > before ? parent.n + ' +1' : (detail ? detail() : t.n + ' listo'), true);
 }
 
-// Toque = abrir y marcar como hecho | Mantener ~0.5 s o clic derecho = quitar la marca (o ponerla sin abrir)
+// Toque = abrir (si tiene enlace) y marcar como hecho | Mantener ~0.5 s o clic derecho = quitar la marca (o ponerla sin abrir)
 function linkRow(habit, t, done, parent, detail) {
   const row = el('button', 'row' + (done ? ' full' : ''));
   row.type = 'button';
-  row.setAttribute('aria-label', t.n + (done ? ', hecho' : '') + '. Abrir' + (done ? '; mantener para quitar la marca' : ' y marcar como hecho'));
+  row.setAttribute('aria-label', t.n + (done ? ', hecho. ' : '. ') + (t.url ? (done ? 'Abrir; mantener para quitar la marca' : 'Abrir y marcar como hecho') : (done ? 'Mantener para quitar la marca' : 'Marcar como hecho')));
   row.appendChild(el('span', 'row-name', t.n));
   // Los videos quedan vistos para siempre; Anki es de cada día
   row.appendChild(done && detail ? medal(26) : t.min ? el('span', 'row-min', t.min + ' min') : el('span', 'row-count', String(typeCount(t))));
   bindPress(row, () => {
-    openLink(t.url);
+    if (t.url) openLink(t.url);
     if (!done) toggleMark(habit, t, false, parent, detail);
   }, () => toggleMark(habit, t, done, parent, detail));
   return row;
