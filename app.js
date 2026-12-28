@@ -321,8 +321,8 @@ function countByDayHabitIds() {
 }
 
 function typeCount(t) {
-  // Cada dos actividades marcadas son una sesión. Los registros sin subtipo, de antes, no cuentan.
-  if (t.halves) return Math.floor(t.children.reduce((a, c) => a + typeCount(c), 0) / 2);
+  // Cada dos mitades son una sesión; `w` dice cuántas mitades vale una actividad. Los registros sin subtipo, de antes, no cuentan.
+  if (t.halves) return Math.floor(t.children.reduce((a, c) => a + typeCount(c) * (c.w || 1), 0) / 2);
   // Una sesión de videos cuenta cuando todos los suyos están marcados, en el periodo en que se terminó.
   if (t.videos) {
     return yearSessions(t).filter((s) => sessionSeen(t, s) &&
@@ -337,7 +337,7 @@ function typeCount(t) {
 }
 
 function typeTodayCount(t) {
-  if (t.halves) return Math.floor(t.children.reduce((a, c) => a + typeTodayCount(c), 0) / 2);
+  if (t.halves) return Math.floor(t.children.reduce((a, c) => a + typeTodayCount(c) * (c.w || 1), 0) / 2);
   if (t.videos) {
     return yearSessions(t).filter((s) => sessionSeen(t, s) &&
       s.v.some(([, id]) => todayPairCount({ h: t.mark, s: id }) > 0)).length;
@@ -733,13 +733,35 @@ function renderVideos(habit, list, parent) {
   });
 }
 
+// `from` es el primer año en que aparece una actividad.
+function currentChildren(t) {
+  return t.children.filter((c) => !c.from || currentYear() >= c.from);
+}
+
+// La misión de habla en curso: cada una dura `per` días de práctica, no días del calendario.
+// La de hoy se queda en pantalla después de marcarla.
+function missionBox(habit, t, parent) {
+  const box = el('section', 'session');
+  const past = yearPairCount(t.write) - (typeTodayCount(t) > 0 ? 1 : 0);
+  const step = Math.max(0, Math.min(past, t.missions.length * t.per - 1));
+  const i = Math.floor(step / t.per);
+  const head = el('div', 'session-head');
+  head.appendChild(el('span', 'session-num', 'Misión ' + (i + 1)));
+  head.appendChild(el('span', 'session-name', t.missions[i]));
+  box.appendChild(head);
+  const row = linkRow(habit, t, typeTodayCount(t) > 0, parent);
+  row.querySelector('.row-name').textContent = t.n + ' · día ' + (step % t.per + 1);
+  box.appendChild(row);
+  return box;
+}
+
 // La sesión de hoy: la que está empezada; si no, la terminada hoy; si no, la primera pendiente.
 // Si ya hizo Anki y la cuota del día pide más, sigue de largo a la próxima.
 function todaySession(habit, t, list) {
   const all = yearSessions(list);
   const next = all.findIndex((s) => !sessionSeen(list, s));
   if (next !== -1 && all[next].v.some(([, id]) => videoSeen(list, id))) return next;
-  const linksDone = t.children.every((c) => !c.url || typeTodayCount(c) > 0);
+  const linksDone = currentChildren(t).every((c) => !c.url || typeTodayCount(c) > 0);
   if (next !== -1 && linksDone && !habitDoneToday(habit)) return next;
   for (let i = all.length - 1; i >= 0; i--) {
     if (sessionSeen(list, all[i]) && all[i].v.some(([, id]) => todayPairCount({ h: list.mark, s: id }) > 0)) return i;
@@ -752,8 +774,11 @@ function renderToday(habit, t) {
   const list = t.children.find((c) => c.videos);
   const i = todaySession(habit, t, list);
   if (i >= 0) {
-    els.sheetRows.appendChild(sessionBox(habit, list, t, yearSessions(list)[i], i, t.children.filter((c) => c.url)));
+    els.sheetRows.appendChild(sessionBox(habit, list, t, yearSessions(list)[i], i, currentChildren(t).filter((c) => c.url && !c.missions)));
   }
+  currentChildren(t).filter((c) => c.missions).forEach((c) => {
+    els.sheetRows.appendChild(missionBox(habit, c, t));
+  });
   const all = el('button', 'text-link', 'Ver todas');
   all.type = 'button';
   all.addEventListener('click', () => openVideos(list));
