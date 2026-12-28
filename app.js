@@ -5,6 +5,7 @@ const STORAGE_CFG = 'habitos_cfg_v1';
 const STORAGE_QUEUE = 'habitos_queue_v1';
 const STORAGE_CACHE = 'habitos_cache_v2';
 const STORAGE_LAYOUT = 'habitos_layout_v2';
+const STORAGE_GUIDE = 'habitos_guide_v1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function loadJSON(key, fallback) {
@@ -647,6 +648,10 @@ function closeSheet() {
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+function youtubeUrl(path) {
+  return (IS_IOS ? 'youtube://' : 'https://') + 'www.youtube.com/' + path;
+}
+
 function openLink(url) {
   const a = el('a');
   a.href = url;
@@ -657,6 +662,14 @@ function openLink(url) {
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+// En el computador abre una ventana aparte, para no perder la app de vista; en el teléfono, como cualquier enlace.
+function openWindow(url) {
+  const desktop = !IS_IOS && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const win = desktop && window.open(url, '_blank', 'popup,width=1100,height=760');
+  if (win) win.opener = null;
+  else openLink(url);
 }
 
 // Marca o desmarca y avisa si con eso se completó una sesión.
@@ -715,7 +728,7 @@ function sessionBox(habit, list, parent, s, i, first) {
   });
   s.v.forEach(([name, id, min]) => {
     const pair = { h: list.mark, s: id };
-    const url = (IS_IOS ? 'youtube://' : 'https://') + 'www.youtube.com/watch?v=' + encodeURIComponent(id);
+    const url = youtubeUrl('watch?v=' + encodeURIComponent(id));
     box.appendChild(linkRow(
       habit,
       { n: name, url, min, read: [pair], write: pair },
@@ -793,6 +806,62 @@ function openVideos(list) {
   els.sheetRows.parentElement.scrollTop = 0;
 }
 
+// Los ejercicios abiertos hoy, solo en este dispositivo: a la hoja llega el tren completo, no cada video.
+function guideToday() {
+  const saved = loadJSON(STORAGE_GUIDE, {});
+  const fecha = getBogotaParts().fecha;
+  return saved.fecha === fecha ? saved : { fecha, done: [] };
+}
+
+const guideKey = (t, g, x) => [t.n, g.t, x.n].join('|');
+
+function guideDone(t, g, today) {
+  return g.r.every((x) => today.done.includes(guideKey(t, g, x)));
+}
+
+// Al completar todos los ejercicios de un grupo se suma 1 a la actividad; al quitar uno, se resta.
+function toggleGuide(habit, t, g, x) {
+  const today = guideToday();
+  const key = guideKey(t, g, x);
+  const wasDone = guideDone(t, g, today);
+  const groupsDone = t.guide.filter((o) => guideDone(t, o, today)).length;
+  today.done = today.done.includes(key) ? today.done.filter((k) => k !== key) : today.done.concat(key);
+  saveJSON(STORAGE_GUIDE, today);
+  if (guideDone(t, g, today)) logEntry(habit, t);
+  // Si ese 1 ya se había quitado con Deshacer, no se resta otra vez
+  else if (wasDone && typeTodayCount(t) >= groupsDone) handleUndo(habit, t, '');
+  if (state.sheet) renderSheet();
+}
+
+// Los ejercicios de una actividad, por grupos.
+// Toque = abrir el video aparte y marcarlo | Mantener ~0.5 s o clic derecho = quitar la marca (o ponerla sin abrir)
+function renderGuide(habit, t) {
+  const today = guideToday();
+  t.guide.forEach((g) => {
+    const box = el('section', 'session');
+    const head = el('div', 'session-head');
+    head.appendChild(el('span', 'session-name', g.t));
+    box.appendChild(head);
+    g.r.forEach((x) => {
+      const done = today.done.includes(guideKey(t, g, x));
+      const row = el('button', 'row' + (done ? ' full' : ''));
+      row.type = 'button';
+      row.setAttribute('aria-label', x.n + ', ' + x.d + (done ? ', hecho. Ver video; mantener para quitar la marca' : '. Ver video y marcar como hecho'));
+      row.appendChild(el('span', 'row-name', x.n));
+      row.appendChild(el('span', 'row-min', x.d));
+      bindPress(row, () => {
+        if (Date.now() - guideOpenedAt < 400) return;
+        openWindow(youtubeUrl('results?search_query=' + encodeURIComponent(x.q)));
+        if (!done) toggleGuide(habit, t, g, x);
+      }, () => toggleGuide(habit, t, g, x));
+      box.appendChild(row);
+    });
+    els.sheetRows.appendChild(box);
+  });
+}
+
+let guideOpenedAt = 0;
+
 function renderSheet() {
   keepShine(els.sheetBackdrop, state.sheetShine || 0);
   if (!state.sheet) return;
@@ -830,6 +899,16 @@ function renderSheet() {
     } else {
       els.sheetDocBtn.classList.add('hidden');
     }
+  }
+
+  if (sub && sub.guide) {
+    // Al volver del video la app se actualiza: la lista sigue en el mismo punto
+    const box = els.sheetRows.parentElement;
+    const top = box.scrollTop;
+    els.sheetRows.textContent = '';
+    renderGuide(habit, sub);
+    box.scrollTop = top;
+    return;
   }
 
   els.sheetRows.textContent = '';
@@ -870,8 +949,9 @@ function renderSheet() {
       row.appendChild(fill);
     }
 
+    const guide = Boolean(t.guide) && mode === 'add';
     const name = el('span', 'row-name', t.n);
-    if (t.children) {
+    if (t.children || guide) {
       const chev = el('span', 'row-chev');
       chev.setAttribute('aria-hidden', 'true');
       chev.appendChild(iconSvg('M9 6l6 6-6 6', 'currentColor', 15, '2.4'));
@@ -890,9 +970,11 @@ function renderSheet() {
       () => {
         // Ignora el segundo toque de un doble toque que caería sobre la hoja recién abierta
         if (Date.now() - sheetOpenedAt < 400) return;
-        if (t.children) {
+        if (t.children || guide) {
           state.sheet.sub = t;
+          if (guide) guideOpenedAt = Date.now();
           renderSheet();
+          if (guide) els.sheetRows.parentElement.scrollTop = 0;
           return;
         }
         if (locked) {
