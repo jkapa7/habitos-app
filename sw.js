@@ -1,9 +1,9 @@
-const CACHE_NAME = 'app-v52';
+const CACHE_NAME = 'app-v53';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=52',
-  './app.js?v=52',
+  './styles.css?v=53',
+  './app.js?v=53',
   './manifest.json',
   './icon.svg'
 ];

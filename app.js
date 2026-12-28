@@ -644,20 +644,15 @@ function closeSheet() {
   els.sheetBackdrop.classList.add('hidden');
 }
 
-// En iPhone y iPad abre la app de YouTube; en el computador, la página.
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+// Enlace normal también en iPhone: con youtube://, Brave abre la app pero muestra «Cannot Open Page».
 function youtubeUrl(path) {
-  return (IS_IOS ? 'youtube://' : 'https://') + 'www.youtube.com/' + path;
+  return 'https://www.youtube.com/' + path;
 }
 
 function openLink(url) {
-  // Los enlaces a otra app (youtube://) van sin <a>: con él, Brave en iPhone abre la app pero muestra «Cannot Open Page».
-  if (!/^https?:/.test(url)) {
-    window.location.href = url;
-    return;
-  }
   const a = el('a');
   a.href = url;
   a.target = '_blank';
