@@ -653,12 +653,15 @@ function youtubeUrl(path) {
 }
 
 function openLink(url) {
+  // Los enlaces a otra app (youtube://) van sin <a>: con él, Brave en iPhone abre la app pero muestra «Cannot Open Page».
+  if (!/^https?:/.test(url)) {
+    window.location.href = url;
+    return;
+  }
   const a = el('a');
   a.href = url;
-  if (/^https?:/.test(url)) {
-    a.target = '_blank';
-    a.rel = 'noopener';
-  }
+  a.target = '_blank';
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   a.remove();
